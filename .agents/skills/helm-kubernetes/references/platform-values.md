@@ -22,8 +22,8 @@ Nothing here is the service's own configuration — that is the `config` block, 
 | `replicas` | int ≥ 0 | library default 1, with explicit zero preserved; the product chart maps `availability` to this field and honors explicit replica overrides |
 | `strategy` | `{maxUnavailable, maxSurge}` | 0 / 1 — gapless: replacement READY before the incumbent is touched |
 | `resources` | object | open passthrough (Kubernetes' own shape) |
-| `podSecurity` | `{runAsUser, runAsGroup, fsGroup}` | all 65532; `fsGroup` matters — CSI writes mounts owned by root |
-| `serviceAccount` | `{create, name, annotations}` | name defaults `<release>-<component>`; `default` refused; `create: false` where the platform renders the accounts |
+| `podSecurity` | `{runAsUser, runAsGroup, fsGroup, readOnlyRootFilesystem}` | ids all 65532; `fsGroup` matters — CSI writes mounts owned by root; root file system read-only unless `false` (writes go to a named volume) |
+| `serviceAccount` | `{create, name, automountToken, annotations}` | name defaults `<release>-<component>`; `default` refused; `create: false` where the platform renders the accounts; no API token unless `automountToken: true` |
 | `service` | `{enabled}` | defaults to whether `config.listen` exists |
 | `probes` | `{liveness, readiness, startup}` | probe = `{path, periodSeconds, initialDelaySeconds, timeoutSeconds, successThreshold, failureThreshold}`; liveness is the process ONLY — a probe that checks a dependency restarts a healthy process |
 | `drain` | `{preStopSeconds}` | 5; grace period DERIVED from `config.drain.seconds` + this |

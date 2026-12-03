@@ -4,6 +4,24 @@ What changed for someone consuming this repository, newest first, one
 heading per tag. The prose bullets are written for a consumer; the commit
 subjects under them are the GitHub Release's own list.
 
+## Unreleased
+
+### Changed
+
+- **The library's containers have a read-only root file system, and its pods
+  no token for the cluster's API**
+  ([guide](docs/guides/charts.md#what-the-library-derives-so-you-do-not-write-it)).
+  Every container it renders (the process, the steps of `platform.prepare`,
+  the identity check) gets `readOnlyRootFilesystem: true`, and the Deployment
+  and the identity check's Job get `automountServiceAccountToken: false`.
+  `platform.podSecurity.readOnlyRootFilesystem: false` and
+  `platform.serviceAccount.automountToken: true` turn either back, for one
+  component. **Adoption:** a process that writes outside its volumes (`/tmp`,
+  a cache) fails at start until the chart gives it an `emptyDir`; one that
+  talks to the cluster's API sets `automountToken: true`. A chart whose
+  `values.schema.json` is composed re-runs `just chart-schemas`, and its
+  goldens gain the two fields.
+
 ## v1.58.0 — 2026-12-03
 
 ### Added

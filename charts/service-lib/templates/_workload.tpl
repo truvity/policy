@@ -30,13 +30,36 @@ securityContext:
     type: RuntimeDefault
 {{- end -}}
 
-{{/* The container half of the Pod Security `restricted` profile. */}}
+{{/*
+The container half of the Pod Security `restricted` profile, and a root file
+system the process cannot write: what a process writes goes to a volume the
+chart names (`platform.volumes`), so a compromised process cannot change its
+own binaries and nothing written survives a restart unseen.
+`platform.podSecurity.readOnlyRootFilesystem: false` is for an image that
+writes beside itself and cannot be told otherwise.
+*/}}
 {{- define "service-lib.containerSecurityContext" -}}
+{{- $s := (.platform | default dict).podSecurity | default dict -}}
 securityContext:
   allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: {{ ternary $s.readOnlyRootFilesystem true (hasKey $s "readOnlyRootFilesystem") }}
   capabilities:
     drop:
       - ALL
+{{- end -}}
+
+{{/*
+Whether the pod gets a token for the cluster's API. A service does not talk to
+the API, so by default it gets none: a token in every pod is a credential an
+attacker finds without looking. Workload identity does not need it: the
+platform's mechanisms project their own tokens. A component that does talk to
+the API (a controller, leader election) sets
+`platform.serviceAccount.automountToken: true`, and its rights are still the
+platform's to grant.
+*/}}
+{{- define "service-lib.automountToken" -}}
+{{- $sa := (.platform | default dict).serviceAccount | default dict -}}
+automountServiceAccountToken: {{ ternary $sa.automountToken false (hasKey $sa "automountToken") }}
 {{- end -}}
 
 {{/*
@@ -165,6 +188,7 @@ spec:
         checksum/config: {{ include "service-lib.configChecksum" . }}
     spec:
       serviceAccountName: {{ include "service-lib.serviceAccountName" . }}
+      {{- include "service-lib.automountToken" . | nindent 6 }}
       {{- include "service-lib.podSecurityContext" . | nindent 6 }}
       {{- include "service-lib.terminationGrace" . | nindent 6 }}
       topologySpreadConstraints:
