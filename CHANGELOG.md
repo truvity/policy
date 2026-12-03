@@ -32,6 +32,13 @@ subjects under them are the GitHub Release's own list.
   ci-workflows v7.2.5 (a release pull request for every release) and its gap
   against release.md §4. `AGENTS.md` now asks that a change which alters what a
   skill says updates the skill in the same pull request.
+- **The testing guide says where the example's lanes went.** Its links to the
+  example's former kind lane (the fixture, the suite image, the install and
+  prober scripts, the identity smoke test) were dead since the example moved
+  its integration to a shared cluster on 2026-10-23. They now point at the
+  last commit that had each file, and the guide names the example's current
+  recipes. The mTLS guide says no check in the example replaces the identity
+  smoke test.
 
 ## v1.57.1 — 2026-11-30
 
