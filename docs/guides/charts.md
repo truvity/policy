@@ -53,6 +53,7 @@ says 8080 or 7070 except the file.
 | the file itself | the `checksum/config` annotation, so a changed file restarts the pods |
 | `platform.secretFiles` | one file per declared secret name, from a Secret and key, in one projected volume mounted at `config.secrets.root` (mode 0440); the configuration must say `secrets: {source: file, root: ...}`. A secret is never an environment variable |
 | `platform.telemetry` | OpenTelemetry's own variables, and no endpoint means do not export |
+| nothing | a read-only root file system for the process and its steps, and no token for the cluster's API in the pod; `platform.podSecurity.readOnlyRootFilesystem: false` and `platform.serviceAccount.automountToken: true` are the exceptions, each for a component that needs it |
 
 A component with no `config.probes` is refused, and so is a Service for one
 with no `config.listen`. The full list of what `platform` takes, with what each
@@ -201,6 +202,12 @@ If your chart has one service, none of that applies: hand the library
 `.Values.platform` and `.Values.config`.
 
 ## Traps
+
+**A process writes to a volume, not beside itself.** The root file system is
+read-only, so `/tmp`, a cache or generated assets need a volume the chart names
+(`platform.volumes` and `platform.volumeMounts`, an `emptyDir` with a
+`sizeLimit`). A process that fails at start with "read-only file system" is
+missing one, not asking for `readOnlyRootFilesystem: false`.
 
 **Do not give `config` a default in a template.** A `default` in a template is a
 value nobody chose and no schema describes; put it in `values.yaml`, where the

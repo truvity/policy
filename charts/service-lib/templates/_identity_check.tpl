@@ -74,6 +74,7 @@ spec:
     spec:
       restartPolicy: Never
       serviceAccountName: {{ include "service-lib.serviceAccountName" . }}
+      {{- include "service-lib.automountToken" . | nindent 6 }}
       {{- include "service-lib.podSecurityContext" . | nindent 6 }}
       containers:
         - name: identity-check

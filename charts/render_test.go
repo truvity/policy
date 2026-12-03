@@ -17,8 +17,8 @@ import (
 // build one: a throwaway chart whose single template is the one `include` a
 // service chart writes, with this tree's library vendored beside it (no
 // network, no `helm dependency build`). They hold what a component's
-// `platform.command` and `platform.prepare` render to; the including charts'
-// goldens hold the rest.
+// `platform.command`, `platform.prepare` and the security defaults render to;
+// the including charts' goldens hold the rest.
 
 const chartYAML = `apiVersion: v2
 name: demo
@@ -251,5 +251,34 @@ func TestAPrepareStepNamedLikeAnotherContainerIsRefused(t *testing.T) {
 				t.Errorf("refused, but not for the name:\n%s", out)
 			}
 		})
+	}
+}
+
+func TestTheRootFileSystemIsReadOnlyAndThePodHasNoAPIToken(t *testing.T) {
+	pod := podSpec(t, mustRender(t, `platform:
+  prepare: [{name: assets, command: [app, build-assets]}]
+`))
+	if got, ok := pod["automountServiceAccountToken"].(bool); !ok || got {
+		t.Errorf("automountServiceAccountToken = %v, want false", pod["automountServiceAccountToken"])
+	}
+	for _, c := range append(list(pod["initContainers"]), list(pod["containers"])...) {
+		sc, _ := c["securityContext"].(map[string]any)
+		if got, ok := sc["readOnlyRootFilesystem"].(bool); !ok || !got {
+			t.Errorf("container %s: readOnlyRootFilesystem = %v, want true", c["name"], sc["readOnlyRootFilesystem"])
+		}
+	}
+}
+
+func TestAComponentMayWriteItsRootOrHaveAnAPIToken(t *testing.T) {
+	pod := podSpec(t, mustRender(t, `platform:
+  podSecurity: {readOnlyRootFilesystem: false}
+  serviceAccount: {automountToken: true}
+`))
+	if got, ok := pod["automountServiceAccountToken"].(bool); !ok || !got {
+		t.Errorf("automountServiceAccountToken = %v, want true", pod["automountServiceAccountToken"])
+	}
+	sc, _ := list(pod["containers"])[0]["securityContext"].(map[string]any)
+	if got, ok := sc["readOnlyRootFilesystem"].(bool); !ok || got {
+		t.Errorf("readOnlyRootFilesystem = %v, want false", sc["readOnlyRootFilesystem"])
 	}
 }
