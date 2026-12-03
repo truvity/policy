@@ -1,7 +1,9 @@
 # Workflow Skeletons (Truvity policy, copy-sheet)
 
-Both callers use **ci-workflows v5.13.0**, `81bc1cd3003294d9bdc0f141956a432b8b33d423`;
-this file owns that pin.
+Both callers use **ci-workflows v5.13.0**, `81bc1cd3003294d9bdc0f141956a432b8b33d423`,
+except the example's `auto-release.yaml`, which is on **v7.2.5**,
+`0fc93705d2cc89fb3dfa2184a09ad0c6b26da483` (see its section); this file owns
+those pins.
 These are role-specific skeletons: replace every placeholder with that
 dependency's verified SHA, actual artifact/recipe names and the default branch.
 Private consumers select the supported private workflow/tier inputs; do not
@@ -318,8 +320,30 @@ jobs:
 ```
 
 Never a minor, a major or a first release — those are a person's tag. A push whose merged pull request carries the `security` label (or is a `fix:`) releases immediately; ordinary bumps wait for the weekly schedule.
-This is an enrolled-producer pattern: the cited product cuts tags by hand and
-does not arm automatic patch releases.
+That is the v5.13.0 workflow, which policy itself calls.
+
+**The example's v7.x shape (ci-workflows v7.2.5, `0fc93705d2cc89fb3dfa2184a09ad0c6b26da483`).**
+The same caller, with `github-app` the tagging App and one more input:
+
+```yaml
+    with:
+      token-source: access-roster
+      access-roster-issuer: ${{ vars.ACCESS_ROSTER_ISSUER }}
+      github-app: <the organisation's tagging app>
+      changelog-heading: always   # every release goes through a release PR
+```
+
+The bot tags the version of the top `CHANGELOG.md` heading when it is newer
+than the latest tag: at once on a merged pull request titled
+`chore: release vX.Y.Z`, on a `fix:` merge or one labelled `security`, and
+otherwise on the weekly schedule. With `changelog-heading: always` every patch
+gets a release pull request that a person approves, so no bot tag lands
+without one. Because the person chooses the heading, a release PR can name a
+minor too: release.md §4 still says automation cuts patches only, so record
+that as a gap to reconcile in the contract, not a pattern to copy silently.
+Where a tag is promoted to an environment automatically, pause it
+(`AUTO_RELEASE=false`) for the length of any change window and unset it
+after.
 
 Configure issuer trust and the tagging App's tag-ruleset bypass outside this
 file. The workflow prepares a changelog-heading PR when required, tags its
@@ -372,4 +396,4 @@ pre-commit:
         - run: "! command -v just"
 ```
 
-[integration]: https://github.com/truvity/url-shortener/blob/cca3535663f73369c9fba47417b9119ddc191425/.github/workflows/integration.yaml
+[integration]: https://github.com/truvity/url-shortener/blob/50596046a5252a13fcc6dd0afe3d3648369cab37/.github/workflows/integration.yaml

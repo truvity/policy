@@ -14,7 +14,9 @@ servers-only kind definition remains an option for other consumer test lanes.
 
 ```
 HTTPRoute → route.parentRef.{name (required), group, kind, namespace, sectionName} — all explicit
+       or  exposure.parentRefs[] (when route.parentRef.name is empty) — each with group and kind written out
 ```
+- Several parents are how a route moves between gateways with no gap: list the old and the new parent, then drop the old one. A single parent that changes is a hard cut.
 - `route.enabled: false` keeps CI/local installs route-less; hostname required when enabled
 - Alerts/telemetry can add their own rules (`route.faro`, step 11) with a policy targeting that rule alone
 - Sets `backendRefs.{group,kind,weight}` explicitly (ArgoCD diff hygiene)
@@ -47,6 +49,18 @@ parent's `templates/guard.yaml` rejects disagreements.
 | platform | true | exactly one role with `generatedPassword`; `databaseRole` absent/true | subchart DatabaseRole, Password and once-only ExternalSecret |
 | this infra chart (`postgres.platformOwned: false`) | true | exactly one role with **`databaseRole: false`** and `generatedPassword` | parent Cluster declares the managed role; subchart renders only Password/ExternalSecret |
 | this infra chart | false | **empty** | parent Cluster declares the managed role and references the externally populated Secret; subchart renders nothing |
+
+**Shared-cluster mode (observed in the example).** With the app chart's
+`postgres.host` set (`postgres: {host, database, ownerSecret, appSecret,
+serverCASecret}`), the database lives on a cluster the platform runs and
+`-infra` renders no Cluster and no role: the platform's own database release
+creates the database and its two roles. Long-running workloads sign in as
+`<database>_app` and the migration as `<database>_owner`, each with its role's
+client-certificate Secret (`tls.crt`, `tls.key`) and no password, verifying
+the server against `serverCASecret` (`ca.crt`); the owner's Secret is mounted
+in the migration alone. With `postgres.host` empty the charts render the modes
+in the table, unchanged. Step 15's wording (a `DatabaseRole`, password keys)
+does not describe this mode; see the gap record in `delivery-interface.md`.
 
 For an explicit entry:
 
@@ -202,4 +216,4 @@ permission for Kubernetes workloads to bypass Secret objects. The platform
 provides population and rotation; values and fixture ConfigMaps carry names,
 never credentials.
 
-[product]: https://github.com/truvity/url-shortener/tree/cca3535663f73369c9fba47417b9119ddc191425
+[product]: https://github.com/truvity/url-shortener/tree/50596046a5252a13fcc6dd0afe3d3648369cab37

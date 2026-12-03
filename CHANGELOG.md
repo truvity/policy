@@ -22,6 +22,17 @@ subjects under them are the GitHub Release's own list.
   result when taking this release (`TestEveryCommittedChartSchemaIsTheComposedOne`
   in the example fails until then).
 
+### Changed
+
+- **The migration skills are read against `v1.57.1` and the example's current
+  commit** (`.agents/skills/`). helm-kubernetes gains the shared-cluster
+  database mode (client certificates, no role from `-infra`) with its gap
+  against step 15, `exposure.parentRefs`, and `platform.command` and
+  `platform.prepare`; github-ci gains the example's auto-release on
+  ci-workflows v7.2.5 (a release pull request for every release) and its gap
+  against release.md §4. `AGENTS.md` now asks that a change which alters what a
+  skill says updates the skill in the same pull request.
+
 ## v1.57.1 — 2026-11-30
 
 ### Contracts

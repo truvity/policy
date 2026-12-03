@@ -6,7 +6,7 @@ The policy [Justfile](https://github.com/truvity/policy/blob/master/Justfile) an
 product [Justfile][product-justfile] are different implementations, not
 interchangeable command inventories.
 
-[product-justfile]: https://github.com/truvity/url-shortener/blob/cca3535663f73369c9fba47417b9119ddc191425/Justfile
+[product-justfile]: https://github.com/truvity/url-shortener/blob/50596046a5252a13fcc6dd0afe3d3648369cab37/Justfile
 
 ## The fixed names, and why they are fixed
 
