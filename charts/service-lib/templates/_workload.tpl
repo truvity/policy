@@ -61,6 +61,70 @@ terminationGracePeriodSeconds: {{ add .seconds (include "service-lib.preStopSeco
 {{- end -}}
 
 {{/*
+The environment of every container of a component: the telemetry variables,
+the path of the file when `platform.config.pathEnv` carries it, and what a
+platform client library reads (`platform.env`). A step of `platform.prepare`
+gets the same, so it sees what the process will see.
+*/}}
+{{- define "service-lib.containerEnv" -}}
+{{- $p := .platform | default dict -}}
+{{- $fileCfg := $p.config | default dict -}}
+{{- include "service-lib.telemetryEnv" . }}
+{{- if $fileCfg.pathEnv }}
+- name: {{ $fileCfg.pathEnv }}
+  value: {{ include "service-lib.configPath" . | quote }}
+{{- end }}
+{{- with $p.env }}
+{{ toYaml . }}
+{{- end }}
+{{- end -}}
+
+{{/* A step's mounts: the process's own (the file, the identity, the secrets, `platform.volumeMounts`). */}}
+{{- define "service-lib.containerMounts" -}}
+{{- $p := .platform | default dict -}}
+- name: config
+  mountPath: {{ include "service-lib.configMountPath" . }}
+  readOnly: true
+{{- include "service-lib.identityMount" . }}
+{{- include "service-lib.secretsMount" . }}
+{{- with $p.volumeMounts }}
+{{ toYaml . }}
+{{- end }}
+{{- end -}}
+
+{{/*
+The steps of `platform.prepare`, as init containers: each runs to completion,
+in order, before the process starts, with the component's image, file,
+environment, secrets, mounts, resources and security context, and with no
+argument (the file's path is in `pathEnv` when set, else at its mount). A step
+writes what the process reads into the pod's own volumes (`platform.volumes`).
+It is not for waiting on a dependency, which readiness answers, nor for
+checking the pod's identity, which a restart in the same pod can never
+re-admit (decision 0013). A name is refused when another container of the pod
+has it.
+*/}}
+{{- define "service-lib.prepareSteps" -}}
+{{- $p := .platform | default dict -}}
+{{- $seen := dict .name true -}}
+{{- range $step := $p.prepare | default list }}
+{{- if hasKey $seen $step.name }}
+{{- fail (printf "component %s: platform.prepare step %q: another container of the pod has that name" $.name $step.name) }}
+{{- end }}
+{{- $_ := set $seen $step.name true }}
+- name: {{ $step.name }}
+  image: {{ include "service-lib.image" $ }}
+  imagePullPolicy: {{ $p.imagePullPolicy | default "IfNotPresent" }}
+  {{- include "service-lib.containerSecurityContext" $ | nindent 2 }}
+  command: {{ $step.command | toJson }}
+  env:
+    {{- include "service-lib.containerEnv" $ | nindent 4 }}
+  volumeMounts:
+    {{- include "service-lib.containerMounts" $ | nindent 4 }}
+  resources: {{- toYaml ($p.resources | default dict) | nindent 4 }}
+{{- end }}
+{{- end -}}
+
+{{/*
 The Deployment. Everything in it that depends on the process comes from
 `config`; everything that depends on the platform from `platform`; and
 nothing is taken from anywhere else.
@@ -109,25 +173,25 @@ spec:
           whenUnsatisfiable: ScheduleAnyway
           labelSelector:
             matchLabels: {{- include "service-lib.selectorLabels" . | nindent 14 }}
+      {{- with include "service-lib.prepareSteps" . }}
+      initContainers: {{- . | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ .name }}
           image: {{ include "service-lib.image" . }}
           imagePullPolicy: {{ $p.imagePullPolicy | default "IfNotPresent" }}
           {{- include "service-lib.containerSecurityContext" . | nindent 10 }}
+          {{- with $p.command }}
+          {{- /* One image, several processes: this component's. The file still arrives as below. */}}
+          command: {{ . | toJson }}
+          {{- end }}
           {{- if $fileCfg.pathEnv }}
           {{- /* The path is an environment variable: no argument. */}}
           {{- else }}
           args: [{{ $fileCfg.pathFlag | default "-config" | quote }}, {{ include "service-lib.configPath" . | quote }}]
           {{- end }}
           env:
-            {{- include "service-lib.telemetryEnv" . | nindent 12 }}
-            {{- if $fileCfg.pathEnv }}
-            - name: {{ $fileCfg.pathEnv }}
-              value: {{ include "service-lib.configPath" . | quote }}
-            {{- end }}
-            {{- with $p.env }}
-            {{- toYaml . | nindent 12 }}
-            {{- end }}
+            {{- include "service-lib.containerEnv" . | nindent 12 }}
           ports: {{- include "service-lib.containerPorts" . | nindent 12 }}
           livenessProbe: {{- include "service-lib.probe" (dict "probes" $p.probes "kind" "liveness") | nindent 12 }}
           readinessProbe: {{- include "service-lib.probe" (dict "probes" $p.probes "kind" "readiness") | nindent 12 }}

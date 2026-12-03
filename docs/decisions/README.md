@@ -33,3 +33,4 @@ sales pitch.
 | [0013](0013-pods-are-admitted-with-their-identity.md) | accepted | A pod is admitted with its cloud identity, and a hook Job proves it before the workloads exist |
 | [0014](0014-the-worked-example-lives-in-its-own-repository.md) | accepted | The worked example and the TypeScript, Python and Kotlin loaders live in their own repository; this one keeps a downstream canary |
 | [0015](0015-a-companys-configuration-is-a-pinned-validated-bundle.md) | accepted | A company's configuration is a validated bundle, accepted whole and pinned by digest |
+| [0016](0016-a-component-names-its-process-and-the-steps-before-it.md) | accepted | A component names its process and the steps before it, in the library |

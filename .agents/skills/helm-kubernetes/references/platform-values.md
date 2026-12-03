@@ -17,6 +17,8 @@ Nothing here is the service's own configuration — that is the `config` block, 
 |---|---|---|
 | `image` | `{registry, repository*, tag, digest}` | falls back to top-level `images.<component>`; digest pattern `^(sha256:[0-9a-f]{64})?$` |
 | `imagePullPolicy` | `Always\|IfNotPresent\|Never` | `IfNotPresent` |
+| `command` | `[string]` | the process, when one image runs several; replaces the entry point, the file still arrives by `pathEnv`/`pathFlag`; absent = the image's entry point |
+| `prepare` | `[{name*, command*}]` | init steps, in order, with the component's image, file, env, secrets, mounts, resources; not for waiting on a dependency or checking identity; a name another container has is refused |
 | `replicas` | int ≥ 0 | library default 1, with explicit zero preserved; the product chart maps `availability` to this field and honors explicit replica overrides |
 | `strategy` | `{maxUnavailable, maxSurge}` | 0 / 1 — gapless: replacement READY before the incumbent is touched |
 | `resources` | object | open passthrough (Kubernetes' own shape) |
