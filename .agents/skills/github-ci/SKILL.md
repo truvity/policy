@@ -28,12 +28,14 @@ Siblings: `devbox-just` owns the gate and toolchain; `helm-kubernetes` owns char
 
 ## Snapshot
 
-Reviewed 2026-11-16 against policy `v1.57.0` and [url-shortener][product]. Both
-callers pin ci-workflows **v5.13.0** at `81bc1cd3003294d9bdc0f141956a432b8b33d423`;
+Reviewed 2026-12-03 against policy `v1.57.1` and [url-shortener][product]. Both
+callers pin ci-workflows **v5.13.0** at `81bc1cd3003294d9bdc0f141956a432b8b33d423`
+for check, release and security; the example's `auto-release.yaml` alone pins
+**v7.2.5** at `0fc93705d2cc89fb3dfa2184a09ad0c6b26da483` (policy's own stays on v5.13.0);
 verify every placeholder SHA before use. Not pin authority: if this date
 predates the checkout's CHANGELOG head, re-verify pins before relying on them.
 
-[product]: https://github.com/truvity/url-shortener/tree/cca3535663f73369c9fba47417b9119ddc191425
+[product]: https://github.com/truvity/url-shortener/tree/50596046a5252a13fcc6dd0afe3d3648369cab37
 
 External source of truth (needs network): [github.com/truvity/policy](https://github.com/truvity/policy) — reference implementation: [`.github/workflows/`](https://github.com/truvity/policy/tree/master/.github/workflows). Normative: [component contract](https://github.com/truvity/policy/blob/master/docs/contracts/component.md) (C1-C18 and each rule's conformance mechanism), [repository contract](https://github.com/truvity/policy/blob/master/docs/contracts/repository.md) §2 (recipes by name), §5 (required checks), §6 (bot bumps), §7 (public repositories), [release contract](https://github.com/truvity/policy/blob/master/docs/contracts/release.md). The shared workflows: [truvity/ci-workflows](https://github.com/truvity/ci-workflows) over [truvity/ci-actions](https://github.com/truvity/ci-actions).
 
@@ -83,7 +85,10 @@ External source of truth (needs network): [github.com/truvity/policy](https://gi
   committed — the job exchanges its identity token for one narrowed to this
   repository. Needs the tagging App's ruleset bypass; with mandatory review use
   `changelog-heading: never` (release §3) and review the schedule's range so an
-  untagged feature cannot ship as the next patch.
+  untagged feature cannot ship as the next patch. The example has armed the
+  v7.x workflow with a release pull request for every release (see
+  `references/workflows.md`); that tags any version a merged release PR names,
+  which release §4's "patches only" does not yet describe.
 
 ## Renovate and the parity job
 

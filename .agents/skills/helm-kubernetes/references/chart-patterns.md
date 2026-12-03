@@ -5,7 +5,7 @@ product-relative paths below are not policy paths. Historical adoption of
 interface 15 was in **policy v1.48.0**; the product now has its own release
 tags and consumes a released policy version.
 
-[product-charts]: https://github.com/truvity/url-shortener/tree/cca3535663f73369c9fba47417b9119ddc191425/charts
+[product-charts]: https://github.com/truvity/url-shortener/tree/50596046a5252a13fcc6dd0afe3d3648369cab37/charts
 
 ## Observed example shape: two charts, one number
 
@@ -152,7 +152,7 @@ Selector labels STABLE (instance + component) — Deployment selector immutabili
 ## Feature gates + render-time guards
 
 - Optional resources behind explicit gates (`alerts.enabled`, `route.enabled`, `prober.enabled`, `observability.dashboards.enabled`) and owned cloud resources behind the tier gate. The current app chart renders no NetworkPolicy; the infra chart owns only its install-specific store/check egress, not the namespace baseline.
-- `required` for conditional-mandatory values: `{{ required "route.parentRef.name is required when route.enabled is true: a route that names no parent attaches nowhere" .Values.route.parentRef.name }}`
+- `required` for conditional-mandatory values: `{{ required "route.parentRef.name is required when route.enabled is true: a route that names no parent attaches nowhere" .Values.route.parentRef.name }}` The example requires it only when `exposure.parentRefs` is empty, and renders a single parent byte-for-byte as before.
 - Strict schemas everywhere the chart defines something: a typo fails the render (`additionalProperties: false`), including conditional `if/then/else` requirements (e.g. alerts remote rendering)
 
 ## Migrate hook Job (`templates/migrate.yaml`)

@@ -7,7 +7,7 @@ Example-specific delivery keys and the echo fixture are in
 product's schema bundle/tests use that adopted version, so do not assume a
 latest producer checkout is its pin.
 
-[product-charts]: https://github.com/truvity/url-shortener/tree/cca3535663f73369c9fba47417b9119ddc191425/charts
+[product-charts]: https://github.com/truvity/url-shortener/tree/50596046a5252a13fcc6dd0afe3d3648369cab37/charts
 
 ## The `platform` block (per component)
 
@@ -67,11 +67,13 @@ do not create a new numbered step by themselves.
 | `database.host` | where the database the other chart made is |
 | `database.app.role`, `database.app.passwordSecret` | the RUNTIME credential — DDL-incapable, the only one long-running workloads ever get (step 15) |
 | `database.migration.passwordSecret` | the owner's credential (`.role`/`.passwordKey` defaulted), for the schema migration alone: passed only to a product declaring `postgres.migrations: true`, mounted only in a migration Job — replaces `database.owner.*` (deprecated) |
+| `postgres.host`, `.database`, `.ownerSecret`, `.appSecret`, `.serverCASecret` | the shared-cluster mode the example reads: a database on a cluster the platform runs, signed into as `<database>_app` (workloads) and `<database>_owner` (the migration alone) with each role's client-certificate Secret (`tls.crt`, `tls.key`) and no password, against `serverCASecret` (`ca.crt`). With `postgres.host` set, `-infra` renders no Cluster and no role; empty, the charts render the modes above |
 | `database.tls.rootCA.configMapName`, `.key`, `database.clusterDomain` | the root CA ConfigMap (required — the client always verifies); `.tls.mode` accepted only as `verify-full` |
 | `events.url` | which broker |
 | `archive.bucket.*` | which store, as an endpoint |
 | `serviceAccount.app.name`, `.annotations` | who the workload is to the cloud |
 | `route.enabled`, `.hostname`, `.parentRef` (+ `.surfaces[]`) | exposure on the platform Gateway |
+| `exposure.parentRefs` | several parents at once, read when `route.parentRef.name` is empty, so a route moves between gateways without a cut |
 | `availability` | `single` or `high` — the CLUSTER's redundancy, not the product's; the chart sizes replicas and its disruption budget from it (step 14) |
 | `images.identity-check` | already pinned third-party image for the required admission check; command/image owned by `truvity/k8s`, not built by the product release |
 | `identityCheck.expectAccount` | example's optional quoted account string, empty by default; forwarded to the library's `expectAccount` and requires identity-check v0.34.0+ before enablement |

@@ -71,6 +71,25 @@ Four things the gate checks that surprise people:
 - **Every consumer-visible change adds a bullet to `CHANGELOG.md`**, written
   for someone consuming this repository, not for whoever wrote the change.
 
+### The skills
+
+`.agents/skills/` holds the skills an agent loads to bring another repository
+to this shape (`devbox-just`, `github-ci`, `helm-kubernetes`). They restate
+what the contracts, the library, the schema fragments and the shared workflows
+say, with the example as the worked case, so they go stale without a sound: an
+agent that loads one acts on what it says, not on what is true now.
+
+- **A change that alters what a skill says updates the skill in the same pull
+  request**: a contract rule, a `platform` key, what the library renders, a
+  workflow pin or input. The skill is part of the change, like its CHANGELOG
+  bullet.
+- **Each skill's Snapshot names the date, the policy version and the example
+  commit it was read against.** Moving the example commit means reading what
+  the example changed since the old one and updating what it touches, not
+  replacing a hash.
+- **Unchecked.** Nothing compares a skill with the documents it restates;
+  review is the check. A reviewer reads the skills a change touches.
+
 ### Merging
 
 Pull requests **merge by rebase**. A branch with merge commits in it is

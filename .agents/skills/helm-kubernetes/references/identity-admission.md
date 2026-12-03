@@ -108,5 +108,5 @@ injected credentials. A consumer's kind tier has no EKS admission webhook/IAM.
 The hook measures admission at that moment, not the correctness of a later
 association change and not every permission the application will need.
 
-[product]: https://github.com/truvity/url-shortener/tree/cca3535663f73369c9fba47417b9119ddc191425
-[product-include]: https://github.com/truvity/url-shortener/blob/cca3535663f73369c9fba47417b9119ddc191425/charts/url-shortener/templates/identity-check.yaml
+[product]: https://github.com/truvity/url-shortener/tree/50596046a5252a13fcc6dd0afe3d3648369cab37
+[product-include]: https://github.com/truvity/url-shortener/blob/50596046a5252a13fcc6dd0afe3d3648369cab37/charts/url-shortener/templates/identity-check.yaml
