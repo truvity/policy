@@ -4,6 +4,24 @@ What changed for someone consuming this repository, newest first, one
 heading per tag. The prose bullets are written for a consumer; the commit
 subjects under them are the GitHub Release's own list.
 
+## Unreleased
+
+### Added
+
+- **The library runs one image as several processes, and steps before a
+  process** ([0016](docs/decisions/0016-a-component-names-its-process-and-the-steps-before-it.md),
+  [guide](docs/guides/charts.md#one-image-several-processes)).
+  `platform.command` is the process a component runs when the image's entry
+  point is not it; the file still arrives by `pathEnv` or `pathFlag`.
+  `platform.prepare` is a list of `{name, command}` steps, run as init
+  containers in order, each with the component's image, file, environment,
+  secrets, mounts, resources and security context. A step named like another
+  container of the pod is refused. A chart that sets neither renders the same
+  bytes as before. **Adoption:** a chart whose `values.schema.json` is
+  composed bundles this fragment, so run `just chart-schemas` and commit the
+  result when taking this release (`TestEveryCommittedChartSchemaIsTheComposedOne`
+  in the example fails until then).
+
 ## v1.57.1 — 2026-11-30
 
 ### Contracts

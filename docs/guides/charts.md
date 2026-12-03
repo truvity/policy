@@ -137,6 +137,52 @@ every value ([`conformance`](../../conformance/chart.go)):
 all of them on the example, and also holds the refusals (an identity file
 outside its mount, a secret with no key, the `default` account).
 
+## One image, several processes
+
+Some programs ship one image that runs as more than one process: a web server
+and its background workers, a scheduler beside them. Each process is its own
+component, with its own Deployment, file, account and probes, and names the
+process it runs in `platform.command`:
+
+```yaml
+platform:
+  command: [app, worker, --queue, io]
+  config: {pathEnv: APP_CONFIG}
+```
+
+The command replaces the image's entry point; nothing else changes. The file
+still reaches the process as `platform.config` says: in `pathEnv`, or as the
+`pathFlag` argument after the command. A component whose image's entry point
+is the process leaves `command` out. Each process still owes its own probes
+listener (`config.probes`), workers included: a process nobody can ask whether
+it is alive cannot be rolled out safely.
+
+## Steps before the process
+
+A process may need a file in the pod that the image cannot carry: generated
+assets written where the root file system is read-only, for instance.
+`platform.prepare` lists the steps that produce it, in order:
+
+```yaml
+platform:
+  prepare:
+    - {name: assets, command: [app, build-assets, --into, /var/www/assets]}
+  volumes: [{name: assets, emptyDir: {}}]
+  volumeMounts: [{name: assets, mountPath: /var/www/assets}]
+```
+
+Each step runs to completion before the process starts, in the component's
+image, with its file, environment, secrets, mounts, resources and security
+context, so a step sees exactly what the process will. A step gets no
+argument: the file's path is in `pathEnv` when the component sets it, else at
+its mount. A name another container of the pod has is refused.
+
+A step is **not** for waiting on a dependency (readiness answers that, and a
+pod that cannot start until a database answers is an outage that spreads), nor
+for checking the pod's identity: a restart in the same pod never goes back
+through admission ([0013](../decisions/0013-pods-are-admitted-with-their-identity.md)).
+Work that can happen when the image is built belongs in the build.
+
 ## A product chart is the one exception
 
 url-shortener is five components wired to each other, and what they must agree
