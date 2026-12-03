@@ -79,6 +79,22 @@ The gate cannot see any of these, and each one has happened here:
   has no effect until a restart;
 - credentials that are correct and rights that are not.
 
+> **The example's own lanes moved on 2026-10-23.** Until then the example ran
+> the kind lane the sections below describe: `example-snapshot`,
+> `example-install`, `example-smoke` and `example-prober`, a fixture standing
+> in for its infra chart, and its suite published as an image. It now tests a
+> real release on a shared cluster through two doors only, the Kubernetes API
+> and the release's public host: `just snapshot`
+> ([`hack/snapshot.sh`](https://github.com/truvity/url-shortener/blob/50596046a5252a13fcc6dd0afe3d3648369cab37/hack/snapshot.sh)) builds and packages as
+> a release does, and `just e2e-install`, `e2e-test` and `e2e-uninstall`
+> ([`e2e/devel`](https://github.com/truvity/url-shortener/tree/50596046a5252a13fcc6dd0afe3d3648369cab37/e2e/devel),
+> [`e2e/cmd/e2ectl`](https://github.com/truvity/url-shortener/tree/50596046a5252a13fcc6dd0afe3d3648369cab37/e2e/cmd/e2ectl),
+> [`e2e/suite`](https://github.com/truvity/url-shortener/tree/50596046a5252a13fcc6dd0afe3d3648369cab37/e2e/suite)) install the packaged charts, run the
+> suite and remove them. The prober is part of its application chart. The
+> rules below still hold for a kind tier, which this repository's
+> `just cluster` still stands up; where they point at the example's former
+> lane, the link is to the last commit of the example that had it.
+
 ## What the cluster installs is what a release ships
 
 `just example-snapshot` runs `.goreleaser.yaml` itself — the release
@@ -89,14 +105,15 @@ same tool a release uses, `helmctl`. `example-install` installs that
 rule (docs/contracts/release.md §7) is that a published artifact is tested
 as published, and a chart bug that only shows up once images are pushed
 and digests are baked in is exactly what a source-directory install would
-never see. See [`hack/example-snapshot.sh`](https://github.com/truvity/url-shortener/blob/master/hack/example-snapshot.sh) for the two things this loop
-does differently from a real release — where the images go, and one
-architecture instead of every one — and nothing else.
+never see. The example's current form of this loop is
+[`hack/snapshot.sh`](https://github.com/truvity/url-shortener/blob/50596046a5252a13fcc6dd0afe3d3648369cab37/hack/snapshot.sh): it differs from a real
+release only in the tag (`ci-<sha>`) and in cutting no GitHub release, and it
+installs the charts from `dist/charts`, never from the source directory.
 
 ## Two install paths, and why both must render the same
 
 The cluster lane here installs a chart the way `just example-install`
-([`hack/install.sh`](https://github.com/truvity/url-shortener/blob/master/hack/install.sh)) does it: `helm upgrade
+([`hack/install.sh`](https://github.com/truvity/url-shortener/blob/4503c043ef260d9e9b614cd3db55a7b4599b7774/hack/install.sh), the example's former lane) does it: `helm upgrade
 --install`, which holds a Helm release record. That
 record is what makes `lookup` return something, `.Release.IsUpgrade` and
 `.Release.IsInstall` tell the truth, and `helm install`/`upgrade` stamp the
@@ -131,7 +148,8 @@ What that chart would have provisioned is instead an example's own
 FIXTURE, under the example's own directory, naming what it creates by the
 exact names the application chart takes as values — rendered from the
 chart, not repeated by hand, so the fixture cannot drift from the
-interface it stands in for. See [`e2e/fixture`](https://github.com/truvity/url-shortener/tree/master/e2e/fixture) and
+interface it stands in for. See the example's former
+[`e2e/fixture`](https://github.com/truvity/url-shortener/tree/2e68d51a22986bb0ea657e230e783fad1f76e1c4/e2e/fixture) and
 `docs/decisions/0005-kind-is-the-gate.md`'s amendment.
 
 The box's Postgres is shared the same way its NATS broker is — ONE server
@@ -239,7 +257,7 @@ That trace store may authenticate its readers. `E2E_TRACES_TOKEN_URL`,
 `E2E_TRACES_CLIENT` and `E2E_TRACES_TOKEN_FILE`, set together, tell the
 test to trade a projected ServiceAccount token at `E2E_TRACES_TOKEN_URL`
 for a bearer token scoped to `E2E_TRACES_CLIENT` (RFC 8693 token
-exchange, [`e2e/traceauth`](https://github.com/truvity/url-shortener/tree/master/e2e/traceauth)) before it queries
+exchange, [`e2e/traceauth`](https://github.com/truvity/url-shortener/tree/2e68d51a22986bb0ea657e230e783fad1f76e1c4/e2e/traceauth), dropped from the example with its trace-store test) before it queries
 `E2E_TRACES_URL`; `E2E_TRACES_CA_FILE`, independently, names a CA bundle
 for `E2E_TRACES_URL` alone — never for the token exchange, which is
 verified against the suite image's own default trust store, appropriate
@@ -249,7 +267,7 @@ same unauthenticated request this test always sent.
 ## The suite, as an image
 
 `.goreleaser.yaml` also publishes the compiled suite itself
-([`e2e/Dockerfile`](https://github.com/truvity/url-shortener/blob/master/e2e/Dockerfile), `e2e/hack/build.sh`) — a
+([`e2e/Dockerfile`](https://github.com/truvity/url-shortener/blob/2e68d51a22986bb0ea657e230e783fad1f76e1c4/e2e/Dockerfile), `e2e/hack/build.sh`; the example no longer publishes it) — a
 `go test -c` binary with a pinned `kubectl` beside it, so a third caller
 can run it as a Job rather than as `go test`: a post-promotion
 verification, on a cluster whose names are not this box's own defaults.
@@ -344,7 +362,7 @@ OpenTelemetry collector (0005's amendment), so a metric this prober computes
 is never exported anywhere off the box. What IS always there is the
 structured log line `"probe journey succeeded"` (or `"probe journey
 failed"`), with `journey`, `result` and `duration_seconds` fields, which
-`just example-prober` ([`hack/install-prober.sh`](https://github.com/truvity/url-shortener/blob/master/hack/install-prober.sh)) reads
+`just example-prober` ([`hack/install-prober.sh`](https://github.com/truvity/url-shortener/blob/4503c043ef260d9e9b614cd3db55a7b4599b7774/hack/install-prober.sh), the example's former lane) reads
 back with `kubectl logs`. It enables the prober on the release `example-install`
 installed with `helm upgrade --reuse-values`, waits for its Deployment, and
 fails unless a successful pass shows up within 60 seconds. It is part of

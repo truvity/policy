@@ -124,7 +124,7 @@ S3 stand-in, a local registry — and installs no infra-shaped chart.** What
 such a chart would have provisioned is an example's own job: a FIXTURE,
 under the example's own directory, naming what it creates by the exact
 names the example's application chart takes as values. `hack/kind/README.md`
-says why; [`e2e/fixture`](https://github.com/truvity/url-shortener/tree/master/e2e/fixture) is the worked example.
+says why; [`e2e/fixture`](https://github.com/truvity/url-shortener/tree/2e68d51a22986bb0ea657e230e783fad1f76e1c4/e2e/fixture) is the worked example.
 
 The infra chart itself is unaffected — it still renders, still has goldens,
 still gets validated against the Kubernetes API's own schemas in the
