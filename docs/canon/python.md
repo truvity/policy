@@ -35,6 +35,9 @@ Naming a framework before a component needs one is how a canon acquires an
 entry nobody chose.
 The first component that serves an HTTP API to other services took one as an
 exception, below; the next such component reads that row before choosing.
+It will not be the last: the services such a component works with in a
+consuming estate may be Python on the same frameworks, moving onto the same
+platform, and rows decided once are cheaper than an exception per service.
 
 **No `pydantic` yet either**, although the row above names it. It is for
 values that cross a boundary at RUN time, and the first component has none:
