@@ -33,6 +33,8 @@ serves only its probes, which is a handful of lines on the standard library's
 server — [`runtime.py`](https://github.com/truvity/url-shortener/blob/master/log/src/url_shortener_log/runtime.py).
 Naming a framework before a component needs one is how a canon acquires an
 entry nobody chose.
+The first component that serves an HTTP API to other services took one as an
+exception, below; the next such component reads that row before choosing.
 
 **No `pydantic` yet either**, although the row above names it. It is for
 values that cross a boundary at RUN time, and the first component has none:
@@ -48,7 +50,8 @@ RPC boundary, this row is filled in with the same rule the other canons use —
 the schema in the repository, both sides generated at build time — and the
 choice is made then, against what exists then.
 
-**No ORM.** Nothing in Python touches a database yet.
+**No ORM** in the table. The first component that owns a database took one
+as an exception, below.
 
 ## One weakness to know in advance
 
@@ -109,3 +112,13 @@ builds the wheels, and a mismatch fails the build rather than the deployment.
 
 A component that needs something not on this list adds a row here first, with
 the reason, in the same change that introduces it.
+
+| Area | Library | Needed by | Reason |
+|---|---|---|---|
+| HTTP API | `fastapi`, served by `uvicorn` | a component that serves a versioned HTTP API to other services | the OpenAPI document is generated from the handlers and linted in the gate, so the contract cannot drift from the code; request and response bodies are `pydantic` models, the boundary row above. The probes stay on their own listener on the standard library's server ([service.md §3](../contracts/service.md)), not on the framework |
+| Relational database | `sqlalchemy` 2, over `psycopg` 3 | a component that owns a PostgreSQL database | one driver for the synchronous and the asynchronous engine. `psycopg` is libpq, so it reads the environment the platform passes ([platform.md §10](../contracts/platform.md)), the client certificate included, with no code of its own and no connection URL |
+| Migrations | `alembic` | the same component | versioned migrations next to the models, applied only by the migration job, never at start-up — the rule the Kotlin canon states for Flyway |
+| Background work | `celery`, with `redis` as its broker only | a component whose work outlives a request: retried steps, timers, a schedule | the broker holds only messages in flight; every state that matters is in the database, so the broker is rebuildable and needs no persistence. One scheduler replica, the reason written in the chart |
+| Token verification | `pyjwt`, with its `crypto` extra | a component that verifies the issuer's tokens itself | a JWT is verified against the issuer's published keys, never parsed by hand — the rule the Kotlin canon gives its resource server |
+| A vendor's SDK | the vendor's own Python SDK, pinned exactly | a component that calls an external service with one | the same rule as the cloud row: the vendor's client, not a hand-written one; an endpoint is configuration. Its transport comes with it ([go.md, Exceptions](go.md#exceptions)) |
+| Testing | `pytest-asyncio` | a component with asynchronous code | the test runner of the table, for coroutines |
