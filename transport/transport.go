@@ -66,11 +66,75 @@ type Config struct {
 
 // SpiffeID is the identity string a workload's certificate carries for the
 // account it runs as: spiffe://<trust domain>/ns/<namespace>/sa/<account>. It
-// is the shape this package reads a peer's certificate by (see identityOf), so
-// what a platform grants and what a service admits cannot be spelled two ways.
-// The trust domain is the caller's: this package knows no organisation.
+// is the shape this package emits, and reads a peer's certificate by (see
+// identityOf), so what a platform grants and what a service admits cannot be
+// spelled two ways. The trust domain is the caller's: this package knows no
+// organisation.
+//
+// This is the form every platform issues today. The reader also accepts the
+// cluster-qualified form (see [SpiffeIDK8s]), so that a consumer can take it
+// before anything emits it; this function keeps emitting the short form until
+// every consumer does.
 func SpiffeID(trustDomain, namespace, serviceAccount string) string {
 	return fmt.Sprintf("spiffe://%s/ns/%s/sa/%s", trustDomain, namespace, serviceAccount)
+}
+
+// SpiffeIDK8s is the cluster-qualified form of [SpiffeID]:
+// spiffe://<trust domain>/k8s/<cluster>/ns/<namespace>/sa/<account>. It names
+// the cluster the account runs in, so two clusters under one trust domain can
+// each have a namespace and account of the same name without being the same
+// identity. Nothing in this repository emits it yet: a platform switches to it
+// only after every consumer reads both forms (see [ParseSpiffeID]).
+func SpiffeIDK8s(trustDomain, cluster, namespace, serviceAccount string) string {
+	return fmt.Sprintf("spiffe://%s/k8s/%s/ns/%s/sa/%s", trustDomain, cluster, namespace, serviceAccount)
+}
+
+// SpiffeParts is what a SPIFFE ID of either form names.
+type SpiffeParts struct {
+	TrustDomain string
+	// Cluster is empty for the short form, which names none.
+	Cluster        string
+	Namespace      string
+	ServiceAccount string
+}
+
+// Peer is the account the identity names. The cluster is not part of it: an
+// allow-list grants an account, and admits it from whichever cluster the
+// platform's trust domain covers, as it did before the cluster-qualified form
+// existed.
+func (p SpiffeParts) Peer() Peer {
+	return Peer{Namespace: p.Namespace, ServiceAccount: p.ServiceAccount}
+}
+
+// ParseSpiffeID reads a SPIFFE ID of either form:
+//
+//	spiffe://<trust domain>/ns/<namespace>/sa/<account>
+//	spiffe://<trust domain>/k8s/<cluster>/ns/<namespace>/sa/<account>
+//
+// Anything else is refused rather than guessed at: other segment names, a
+// missing or extra part, an empty name, a query, a fragment or a port.
+func ParseSpiffeID(id string) (SpiffeParts, error) {
+	u, err := url.Parse(id)
+	if err != nil {
+		return SpiffeParts{}, fmt.Errorf("%q is not a URI: %w", id, err)
+	}
+
+	if u.Scheme != "spiffe" {
+		return SpiffeParts{}, fmt.Errorf("%q is not a spiffe URI", id)
+	}
+
+	if u.Host == "" || u.Port() != "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
+		return SpiffeParts{}, fmt.Errorf("%q is not a spiffe ID: it needs a trust domain and a path, and nothing else", id)
+	}
+
+	parts, err := parsePathParts(u)
+	if err != nil {
+		return SpiffeParts{}, err
+	}
+
+	parts.TrustDomain = u.Host
+
+	return parts, nil
 }
 
 // CheckMode refuses a mode a workload cannot run: strict on a workload an edge
@@ -366,8 +430,11 @@ func (i *Identity) verifyPeer(_ [][]byte, chains [][]*x509.Certificate) error {
 
 // identityOf reads the account out of a certificate's identity URI.
 //
-// The shape is the SPIFFE one: spiffe://<trust domain>/ns/<namespace>/sa/<account>.
-// Anything else is refused rather than guessed at, because a partial match
+// The shape is the SPIFFE one, in either form:
+// spiffe://<trust domain>/ns/<namespace>/sa/<account> or
+// spiffe://<trust domain>/k8s/<cluster>/ns/<namespace>/sa/<account>. The
+// account is what is admitted; the cluster, when there is one, is not
+// compared. Anything else is refused rather than guessed at, because a partial match
 // here is an identity nobody meant to grant.
 //
 // Two rules of the X509-SVID specification come first. A leaf is not a
@@ -404,15 +471,44 @@ func (i *Identity) identityOf(leaf *x509.Certificate) (Peer, error) {
 	return parsePath(u)
 }
 
+// parsePath reads the path of an identity URI into the account it names, in
+// either form. The cluster of the long form is dropped here (see
+// [SpiffeParts.Peer]); [ParseSpiffeID] keeps it.
 func parsePath(u *url.URL) (Peer, error) {
-	parts := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
-	if len(parts) != 4 || parts[0] != "ns" || parts[2] != "sa" {
-		return Peer{}, fmt.Errorf("the peer's identity %q does not name a namespace and an account", u.String())
+	parts, err := parsePathParts(u)
+	if err != nil {
+		return Peer{}, err
 	}
 
-	if parts[1] == "" || parts[3] == "" {
-		return Peer{}, fmt.Errorf("the peer's identity %q names an empty namespace or account", u.String())
+	return parts.Peer(), nil
+}
+
+// parsePathParts accepts exactly two shapes, /ns/<namespace>/sa/<account> and
+// /k8s/<cluster>/ns/<namespace>/sa/<account>, with no empty segment.
+func parsePathParts(u *url.URL) (SpiffeParts, error) {
+	segments := strings.Split(strings.TrimPrefix(u.Path, "/"), "/")
+
+	var cluster string
+
+	if len(segments) > 0 && segments[0] == "k8s" {
+		if len(segments) != 6 {
+			return SpiffeParts{}, fmt.Errorf("the peer's identity %q does not name a cluster, a namespace and an account", u.String())
+		}
+
+		if segments[1] == "" {
+			return SpiffeParts{}, fmt.Errorf("the peer's identity %q names an empty cluster", u.String())
+		}
+
+		cluster, segments = segments[1], segments[2:]
 	}
 
-	return Peer{Namespace: parts[1], ServiceAccount: parts[3]}, nil
+	if len(segments) != 4 || segments[0] != "ns" || segments[2] != "sa" {
+		return SpiffeParts{}, fmt.Errorf("the peer's identity %q does not name a namespace and an account", u.String())
+	}
+
+	if segments[1] == "" || segments[3] == "" {
+		return SpiffeParts{}, fmt.Errorf("the peer's identity %q names an empty namespace or account", u.String())
+	}
+
+	return SpiffeParts{Cluster: cluster, Namespace: segments[1], ServiceAccount: segments[3]}, nil
 }

@@ -31,6 +31,25 @@ Who may call whom, across releases, is kept in one catalog
 checks them against the platform's projects and renders each release's
 `tls.peers`. A release's own internal calls are granted by its chart, not here.
 
+A grant may also say how a caller that presents a **workload token** instead of
+a certificate is recognised: optional `name`, `issuer`, `subject` and
+`audience` (`eks` and `azure`) on the peer. They are read through
+`WorkloadTokenPeers`; `TLSPeers` and the grant itself ignore them, and a
+catalog without them is valid as it always was.
+
+## The two forms of a SPIFFE ID
+
+A peer's identity is read in either form: `spiffe://<trust domain>/ns/<namespace>/sa/<account>`,
+or the same with the cluster it runs in,
+`spiffe://<trust domain>/k8s/<cluster>/ns/<namespace>/sa/<account>`
+(`transport.ParseSpiffeID`). Both name the same account, and an allow-list
+admits by that account: the cluster is read and not compared. Anything else
+(another segment name, a missing or extra part, an empty name) is refused.
+
+`transport.SpiffeID` still emits the first form, and `transport.SpiffeIDK8s`
+the second. A platform changes what it issues only after every consumer reads
+both, so the reader comes first and the emitter later.
+
 ## What the platform must attest
 
 **A certificate whose identity the workload asserts is worth nothing.** If a
