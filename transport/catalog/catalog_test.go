@@ -440,3 +440,276 @@ func TestTheSchemaAloneRefusesWhatTheTokenFieldsDoNotAllow(t *testing.T) {
 		})
 	}
 }
+
+// A caller with no Kubernetes identity: an AWS role (the subject is its ARN)
+// and an Azure Container Apps managed identity (the subject is its object id).
+const tokenOnlyPeers = `
+          - name: ledger-lambda
+            issuer: https://sts.example.com/aws-federation
+            subject: role-arn-of-ledger-lambda
+            why: the ledger lambda calls the API
+          - name: batch-app
+            issuer: https://login.microsoftonline.com/tenant-id/v2.0
+            subject: managed-identity-object-id
+            why: the batch container app calls the API
+`
+
+const withTokenOnly = `
+services:
+  shop/api:
+    environments:
+      dev:
+        audience:
+          eks: api.shop.svc
+          aws: api.shop.aws
+        peers:
+          - project: shop
+            serviceAccount: shop-prober
+            why: the prober calls the API
+` + tokenOnlyPeers
+
+const withoutTokenOnly = `
+services:
+  shop/api:
+    environments:
+      dev:
+        audience:
+          eks: api.shop.svc
+          aws: api.shop.aws
+        peers:
+          - project: shop
+            serviceAccount: shop-prober
+            why: the prober calls the API
+`
+
+// THE property: a token-only peer is not a certificate identity, so it never
+// reaches what renders `tls.peers`. An entry with an empty namespace or
+// account would break that list or widen it.
+func TestTLSPeersSkipsTokenOnlyPeers(t *testing.T) {
+	with, err := catalog.Parse([]byte(withTokenOnly))
+	require.NoError(t, err)
+
+	without, err := catalog.Parse([]byte(withoutTokenOnly))
+	require.NoError(t, err)
+
+	assert.Equal(t, without.TLSPeers("shop", "dev"), with.TLSPeers("shop", "dev"))
+	assert.Equal(t, map[string][]transport.Peer{
+		"api": {{Namespace: "shop", ServiceAccount: "shop-prober"}},
+	}, with.TLSPeers("shop", "dev"))
+
+	for _, peers := range with.TLSPeers("shop", "dev") {
+		for _, p := range peers {
+			assert.NotEmpty(t, p.Namespace)
+			assert.NotEmpty(t, p.ServiceAccount)
+		}
+	}
+
+	// A callee whose only callers are token-only gets the empty list, as one
+	// that declares none does, and not a list holding an empty entry.
+	only, err := catalog.Parse([]byte("services:\n  shop/api:\n    environments:\n      dev:\n        peers:" + tokenOnlyPeers))
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]transport.Peer{"api": {}}, only.TLSPeers("shop", "dev"))
+}
+
+func TestResolveGivesNothingForATokenOnlyPeer(t *testing.T) {
+	c, err := catalog.Parse([]byte(withTokenOnly))
+	require.NoError(t, err)
+
+	peers := c.PeersFor("shop", "api", "dev")
+	require.Len(t, peers, 3)
+
+	assert.False(t, peers[0].IsTokenOnly())
+
+	for _, p := range peers[1:] {
+		assert.True(t, p.IsTokenOnly())
+		assert.True(t, p.HasTokenIdentity())
+
+		ns, sa, id := p.Resolve("dev.example.internal")
+		assert.Empty(t, ns)
+		assert.Empty(t, sa)
+		assert.Empty(t, id, "no spiffe ID with empty parts")
+	}
+}
+
+func TestWorkloadTokenPeersReturnsTokenOnlyPeersWithNoAccount(t *testing.T) {
+	c, err := catalog.Parse([]byte(withTokenOnly))
+	require.NoError(t, err)
+
+	assert.Equal(t, map[string][]catalog.WorkloadTokenPeer{
+		"api": {
+			{
+				Name: "ledger-lambda", Issuer: "https://sts.example.com/aws-federation",
+				Subject: "role-arn-of-ledger-lambda",
+			},
+			{
+				Name: "batch-app", Issuer: "https://login.microsoftonline.com/tenant-id/v2.0",
+				Subject: "managed-identity-object-id",
+			},
+		},
+	}, c.WorkloadTokenPeers("shop", "dev"))
+
+	assert.Equal(t, catalog.Audience{EKS: "api.shop.svc", AWS: "api.shop.aws"}, c.AudienceFor("shop", "api", "dev"))
+}
+
+// A token-only peer names no project, so the estate has nothing to look up,
+// and it is nobody's certificate, so a strict component is not refused for
+// leaving it out.
+func TestTokenOnlyPeersDoNotTroubleTheEstateChecks(t *testing.T) {
+	c, err := catalog.Parse([]byte(withTokenOnly))
+	require.NoError(t, err)
+
+	assert.NoError(t, c.ValidateEstate(estate{"shop": {"dev": "identity"}}))
+
+	// Strict and enforced on the callee; a sibling's only caller is token-only.
+	doc := `
+services:
+  shop/api:
+    environments:
+      dev:
+        strict: true
+        peers:
+          - project: shop
+            serviceAccount: shop-prober
+            why: w
+  shop/web:
+    environments:
+      dev:
+        peers:
+          - project: shop
+            serviceAccount: shop-prober
+            why: w
+` + tokenOnlyPeers
+	strict, err := catalog.Parse([]byte(doc))
+	require.NoError(t, err)
+	assert.NoError(t, strict.ValidateEstate(estate{"shop": {"dev": "enforced"}}))
+}
+
+func TestTokenOnlyPeerNeedsAllFourFieldsAndNothingElse(t *testing.T) {
+	peer := func(fields string) string {
+		return "services:\n  shop/api:\n    environments:\n      dev:\n        peers:\n          - {" + fields + "}\n"
+	}
+
+	const (
+		name    = "name: n"
+		issuer  = "issuer: 'https://issuer.example.com'"
+		subject = "subject: s"
+		why     = "why: w"
+	)
+
+	assert.NotNil(t, parseOK(t, peer(name+", "+issuer+", "+subject+", "+why)))
+
+	// With a project it is a project peer that also states its token identity,
+	// and is not token-only.
+	withProject := parseOK(t, peer(name+", "+issuer+", "+subject+", "+why+", project: shop, serviceAccount: x"))
+	require.Len(t, withProject.PeersFor("shop", "api", "dev"), 1)
+	assert.False(t, withProject.PeersFor("shop", "api", "dev")[0].IsTokenOnly())
+	assert.Equal(t, map[string][]transport.Peer{"api": {{Namespace: "shop", ServiceAccount: "x"}}}, withProject.TLSPeers("shop", "dev"))
+
+	for label, fields := range map[string]string{
+		"no name":                issuer + ", " + subject + ", " + why,
+		"no issuer":              name + ", " + subject + ", " + why,
+		"no subject":             name + ", " + issuer + ", " + why,
+		"no why":                 name + ", " + issuer + ", " + subject,
+		"only a name":            name + ", " + why,
+		"nothing but a reason":   why,
+		"with a serviceAccount":  name + ", " + issuer + ", " + subject + ", " + why + ", serviceAccount: x",
+		"with a namespace":       name + ", " + issuer + ", " + subject + ", " + why + ", namespace: n",
+		"a serviceAccount alone": "serviceAccount: x, " + why,
+		"issuer over http":       name + ", issuer: 'http://issuer.example.com', " + subject + ", " + why,
+		"name with a space":      "name: 'a b', " + issuer + ", " + subject + ", " + why,
+		"unknown field":          name + ", " + issuer + ", " + subject + ", " + why + ", extra: 1",
+	} {
+		t.Run(label, func(t *testing.T) {
+			_, err := catalog.Parse([]byte(peer(fields)))
+			assert.Error(t, err)
+		})
+	}
+
+	t.Run("granted twice", func(t *testing.T) {
+		doc := "services:\n  shop/api:\n    environments:\n      dev:\n        peers:" + tokenOnlyPeers + tokenOnlyPeers
+		_, err := catalog.Parse([]byte(doc))
+		assert.ErrorContains(t, err, "granted twice")
+	})
+}
+
+func parseOK(t *testing.T, doc string) *catalog.Catalog {
+	t.Helper()
+
+	c, err := catalog.Parse([]byte(doc))
+	require.NoError(t, err)
+
+	return c
+}
+
+// The existing two forms are untouched by the third: the schema alone still
+// takes them, and still refuses what it refused.
+func TestTheSchemaAloneHoldsTheThreePeerForms(t *testing.T) {
+	schema, err := policy.Schemas.ReadFile("schemas/calls.json")
+	require.NoError(t, err)
+
+	check := func(fields string) error {
+		var v any
+
+		doc := "services:\n  shop/api:\n    environments:\n      dev:\n        peers:\n          - {" + fields + "}\n"
+		require.NoError(t, yaml.Unmarshal([]byte(doc), &v))
+
+		return config.Validate(v, schema)
+	}
+
+	const token = "name: n, issuer: 'https://issuer.example.com', subject: s, why: w"
+
+	assert.NoError(t, check("project: shop, serviceAccount: x, why: w"))
+	assert.NoError(t, check("platform: gw, namespace: edge, serviceAccount: gw, why: w"))
+	assert.NoError(t, check(token))
+	// With a project or a platform it is not token-only: it is a peer of the
+	// first or second form that also states how its token is recognised.
+	assert.NoError(t, check(token+", project: shop, serviceAccount: x"))
+	assert.NoError(t, check(token+", platform: gw, namespace: edge, serviceAccount: x"))
+
+	for label, fields := range map[string]string{
+		"project without serviceAccount": "project: shop, why: w",
+		"platform without namespace":     "platform: gw, serviceAccount: x, why: w",
+		"project with a namespace":       "project: shop, namespace: n, serviceAccount: x, why: w",
+		"token-only with serviceAccount": token + ", serviceAccount: x",
+		"token-only with a namespace":    token + ", namespace: n",
+		"token-only without a name":      "issuer: 'https://issuer.example.com', subject: s, why: w",
+		"token-only without an issuer":   "name: n, subject: s, why: w",
+		"token-only without a subject":   "name: n, issuer: 'https://issuer.example.com', why: w",
+		"token-only without a reason":    "name: n, issuer: 'https://issuer.example.com', subject: s",
+		"a reason alone":                 "why: w",
+	} {
+		t.Run(label, func(t *testing.T) {
+			assert.Error(t, check(fields))
+		})
+	}
+}
+
+func TestAWSAudienceIsOptionalBesideEKSAndAzure(t *testing.T) {
+	env := func(audience string) string {
+		return "services:\n  shop/api:\n    environments:\n      dev:\n        audience: " + audience + "\n"
+	}
+
+	c := parseOK(t, env("{eks: api.shop.svc, azure: client-id, aws: api.shop.aws}"))
+	assert.Equal(t, catalog.Audience{EKS: "api.shop.svc", Azure: "client-id", AWS: "api.shop.aws"}, c.AudienceFor("shop", "api", "dev"))
+
+	// aws absent: the type says nothing, and a consumer may fall back to eks.
+	c = parseOK(t, env("{eks: api.shop.svc}"))
+	assert.Empty(t, c.AudienceFor("shop", "api", "dev").AWS)
+
+	parseOK(t, env("{aws: api.shop.aws}"))
+
+	for _, bad := range []string{"{aws: ''}", "{aws: 'a b'}", "{aws: x, gcp: y}"} {
+		_, err := catalog.Parse([]byte(env(bad)))
+		assert.Error(t, err, bad)
+	}
+}
+
+// The consumer's derivation for a project peer without issuer and subject is
+// written in the schema, where the catalog's authors read it.
+func TestTheSchemaStatesHowAProjectPeerWithoutATokenIdentityIsDerived(t *testing.T) {
+	schema, err := policy.Schemas.ReadFile("schemas/calls.json")
+	require.NoError(t, err)
+
+	assert.Contains(t, string(schema), "A project peer without issuer and subject is derived by the consumer as the EKS issuer of the cluster the callee runs on in that environment, with subject `system:serviceaccount:<ns>:<sa>`. A peer on another cluster (cross_cluster) MUST state issuer and subject explicitly.")
+	assert.Contains(t, string(schema), "When `aws` is absent, a consumer may fall back to `eks`.")
+}
