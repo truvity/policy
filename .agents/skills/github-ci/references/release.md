@@ -115,10 +115,12 @@ packages:
 
 ## Automatic patches and honest gaps
 
-First/minor/major tags are hand-cut after their headings merge. For automatic
+A first release is a hand-cut tag after its heading merges. A minor or major is
+a `chore: release vX.Y.Z` pull request whose first CHANGELOG heading
+`## vX.Y.Z — <date>` declares the version; the bot tags that merge at once. For automatic
 patches, nonempty `Unreleased` entries are headed by a PR before tagging;
 dependency-only patches follow C5's exception, and an existing heading is not
-rewritten. A pending hand-cut heading takes precedence. With mandatory
+rewritten. A pending hand-prepared heading takes precedence. With mandatory
 approving review use `changelog-heading: never`, as release §3 requires.
 
 The contract limits automatic patches to non-breaking fixes for a stabilizing
