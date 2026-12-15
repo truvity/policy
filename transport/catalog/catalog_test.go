@@ -215,12 +215,16 @@ func TestEnforcedStrictNeedsEveryKnownCallerGranted(t *testing.T) {
 }
 
 // An EKS caller and an Azure caller, as a catalog states them. The values are
-// placeholders in the shape each cloud's tokens have.
+// placeholders in the shape each cloud's tokens have. The audience is the
+// callee's, so it sits on the environment and not on any peer.
 const tokenSample = `
 services:
   shop/api:
     environments:
       dev:
+        audience:
+          eks: api.shop.svc
+          azure: api-app-client-id
         peers:
           - project: shop
             serviceAccount: shop-prober
@@ -230,8 +234,6 @@ services:
             name: shop-worker
             issuer: https://oidc.eks.eu-west-1.example.com/id/EXAMPLEOIDCID
             subject: system:serviceaccount:shop:shop-worker
-            audience:
-              eks: sts.example.com
             why: the worker calls the API from EKS
           - platform: gateway
             namespace: edge
@@ -239,10 +241,9 @@ services:
             name: edge-gateway
             issuer: https://login.microsoftonline.com/tenant-id/v2.0
             subject: caller-object-id
-            audience:
-              azure: app-client-id
-              eks: sts.example.com
             why: the gateway calls the API from Azure
+      prod:
+        peers: []
 `
 
 func TestExistingCatalogsParseUnchanged(t *testing.T) {
@@ -255,6 +256,7 @@ func TestExistingCatalogsParseUnchanged(t *testing.T) {
 	}
 
 	assert.Nil(t, c.WorkloadTokenPeers("shop", "dev"), "no peer states a token identity")
+	assert.Equal(t, catalog.Audience{}, c.AudienceFor("shop", "api", "dev"), "no audience stated")
 }
 
 func TestWorkloadTokenFieldsParseForEKSAndAzure(t *testing.T) {
@@ -270,13 +272,17 @@ func TestWorkloadTokenFieldsParseForEKSAndAzure(t *testing.T) {
 	assert.Equal(t, "shop-worker", eks.Name)
 	assert.Equal(t, "https://oidc.eks.eu-west-1.example.com/id/EXAMPLEOIDCID", eks.Issuer)
 	assert.Equal(t, "system:serviceaccount:shop:shop-worker", eks.Subject)
-	assert.Equal(t, catalog.Audience{EKS: "sts.example.com"}, eks.Audience)
 
 	azure := peers[2]
 	assert.Equal(t, "edge-gateway", azure.Name)
 	assert.Equal(t, "https://login.microsoftonline.com/tenant-id/v2.0", azure.Issuer)
 	assert.Equal(t, "caller-object-id", azure.Subject)
-	assert.Equal(t, catalog.Audience{EKS: "sts.example.com", Azure: "app-client-id"}, azure.Audience)
+
+	// One audience per cloud, on the callee, for every caller of it.
+	assert.Equal(t, catalog.Audience{EKS: "api.shop.svc", Azure: "api-app-client-id"}, c.AudienceFor("shop", "api", "dev"))
+	assert.Equal(t, catalog.Audience{}, c.AudienceFor("shop", "api", "prod"), "stated per environment")
+	assert.Equal(t, catalog.Audience{}, c.AudienceFor("shop", "api", "stage"), "unmentioned environment")
+	assert.Equal(t, catalog.Audience{}, c.AudienceFor("shop", "web", "dev"), "unmentioned service")
 }
 
 // The grant is the account; the token fields do not change what TLSPeers
@@ -297,15 +303,13 @@ func TestTLSPeersIgnoresTheTokenFieldsAndWorkloadTokenPeersReadsThem(t *testing.
 		"api": {
 			{
 				Namespace: "shop", ServiceAccount: "shop-worker", Name: "shop-worker",
-				Issuer:   "https://oidc.eks.eu-west-1.example.com/id/EXAMPLEOIDCID",
-				Subject:  "system:serviceaccount:shop:shop-worker",
-				Audience: catalog.Audience{EKS: "sts.example.com"},
+				Issuer:  "https://oidc.eks.eu-west-1.example.com/id/EXAMPLEOIDCID",
+				Subject: "system:serviceaccount:shop:shop-worker",
 			},
 			{
 				Namespace: "edge", ServiceAccount: "gw", Name: "edge-gateway",
-				Issuer:   "https://login.microsoftonline.com/tenant-id/v2.0",
-				Subject:  "caller-object-id",
-				Audience: catalog.Audience{EKS: "sts.example.com", Azure: "app-client-id"},
+				Issuer:  "https://login.microsoftonline.com/tenant-id/v2.0",
+				Subject: "caller-object-id",
 			},
 		},
 	}, c.WorkloadTokenPeers("shop", "dev"))
@@ -313,37 +317,56 @@ func TestTLSPeersIgnoresTheTokenFieldsAndWorkloadTokenPeersReadsThem(t *testing.
 	assert.Nil(t, c.WorkloadTokenPeers("other", "dev"))
 }
 
-func TestParseRefusesWhatTheTokenFieldsDoNotAllow(t *testing.T) {
+func tokenDocs() map[string]string {
 	peer := func(fields string) string {
 		return "services:\n  shop/api:\n    environments:\n      dev:\n        peers:\n          - {project: shop, serviceAccount: x, why: w, " + fields + "}\n"
 	}
+	env := func(fields string) string {
+		return "services:\n  shop/api:\n    environments:\n      dev:\n        " + fields + "\n"
+	}
 
-	for name, doc := range map[string]string{
-		"unknown audience cloud":     peer("audience: {gcp: x}"),
-		"unknown audience cloud too": peer("audience: {eks: x, gcp: y}"),
-		"empty audience":             peer("audience: {}"),
-		"audience as a string":       peer("audience: x"),
-		"empty azure audience":       peer("audience: {azure: ''}"),
-		"audience with a space":      peer("audience: {eks: 'a b'}"),
-		"issuer over http":           peer("issuer: 'http://issuer.example.com'"),
-		"issuer without a scheme":    peer("issuer: issuer.example.com"),
-		"issuer with a query":        peer("issuer: 'https://issuer.example.com/?a=1'"),
-		"issuer as a list":           peer("issuer: [x]"),
-		"subject with a space":       peer("subject: 'a b'"),
-		"empty subject":              peer("subject: ''"),
-		"empty name":                 peer("name: ''"),
-		"unknown peer field":         peer("tokenIssuer: https://issuer.example.com"),
-		"unknown field next to ok":   peer("issuer: 'https://issuer.example.com', extra: 1"),
-	} {
+	return map[string]string{
+		"audience on a peer":           peer("audience: {eks: x}"),
+		"unknown audience cloud":       env("audience: {gcp: x}"),
+		"unknown audience cloud too":   env("audience: {eks: x, gcp: y}"),
+		"empty audience":               env("audience: {}"),
+		"audience as a string":         env("audience: x"),
+		"empty azure audience":         env("audience: {azure: ''}"),
+		"audience with a space":        env("audience: {eks: 'a b'}"),
+		"audience on the service":      "services:\n  shop/api:\n    audience: {eks: x}\n    environments: {}\n",
+		"issuer without subject":       peer("issuer: 'https://issuer.example.com'"),
+		"subject without issuer":       peer("subject: s"),
+		"issuer over http":             peer("issuer: 'http://issuer.example.com', subject: s"),
+		"issuer without a scheme":      peer("issuer: issuer.example.com, subject: s"),
+		"issuer with a query":          peer("issuer: 'https://issuer.example.com/?a=1', subject: s"),
+		"issuer as a list":             peer("issuer: [x], subject: s"),
+		"subject with a space":         peer("issuer: 'https://issuer.example.com', subject: 'a b'"),
+		"empty subject":                peer("issuer: 'https://issuer.example.com', subject: ''"),
+		"empty name":                   peer("name: ''"),
+		"unknown peer field":           peer("tokenIssuer: https://issuer.example.com"),
+		"unknown field next to a pair": peer("issuer: 'https://issuer.example.com', subject: s, extra: 1"),
+	}
+}
+
+func TestParseRefusesWhatTheTokenFieldsDoNotAllow(t *testing.T) {
+	for name, doc := range tokenDocs() {
 		t.Run(name, func(t *testing.T) {
 			_, err := catalog.Parse([]byte(doc))
 			assert.Error(t, err)
 		})
 	}
 
-	// The same documents, minus the offending field, are fine.
-	_, err := catalog.Parse([]byte(peer("issuer: 'https://issuer.example.com'")))
-	assert.NoError(t, err)
+	// What is allowed: the pair, a name alone, and an audience on the callee.
+	for name, doc := range map[string]string{
+		"the pair":       "services:\n  shop/api:\n    environments:\n      dev:\n        peers:\n          - {project: shop, serviceAccount: x, why: w, issuer: 'https://issuer.example.com', subject: s}\n",
+		"a name alone":   "services:\n  shop/api:\n    environments:\n      dev:\n        peers:\n          - {project: shop, serviceAccount: x, why: w, name: n}\n",
+		"one cloud only": "services:\n  shop/api:\n    environments:\n      dev:\n        audience: {azure: b}\n",
+	} {
+		t.Run("accepts "+name, func(t *testing.T) {
+			_, err := catalog.Parse([]byte(doc))
+			assert.NoError(t, err)
+		})
+	}
 }
 
 func TestValidatePeerTokenFields(t *testing.T) {
@@ -359,22 +382,35 @@ func TestValidatePeerTokenFields(t *testing.T) {
 	assert.NoError(t, single(with(func(p *catalog.Peer) {
 		p.Issuer = "https://issuer.example.com/a"
 		p.Subject, p.Name = "s", "n"
-		p.Audience = catalog.Audience{EKS: "a", Azure: "b"}
 	})).Validate())
+	assert.NoError(t, single(with(func(p *catalog.Peer) { p.Name = "n" })).Validate(), "name stands alone")
 
 	for name, peer := range map[string]catalog.Peer{
-		"issuer over http":       with(func(p *catalog.Peer) { p.Issuer = "http://issuer.example.com" }),
-		"issuer without a host":  with(func(p *catalog.Peer) { p.Issuer = "https://" }),
-		"issuer with a fragment": with(func(p *catalog.Peer) { p.Issuer = "https://issuer.example.com/#x" }),
+		"issuer without subject": with(func(p *catalog.Peer) { p.Issuer = "https://issuer.example.com" }),
+		"subject without issuer": with(func(p *catalog.Peer) { p.Subject = "s" }),
+		"issuer over http":       with(func(p *catalog.Peer) { p.Issuer, p.Subject = "http://issuer.example.com", "s" }),
+		"issuer without a host":  with(func(p *catalog.Peer) { p.Issuer, p.Subject = "https://", "s" }),
+		"issuer with a fragment": with(func(p *catalog.Peer) { p.Issuer, p.Subject = "https://issuer.example.com/#x", "s" }),
 		"name with a space":      with(func(p *catalog.Peer) { p.Name = "a b" }),
-		"subject with a space":   with(func(p *catalog.Peer) { p.Subject = "a b" }),
-		"eks audience, space":    with(func(p *catalog.Peer) { p.Audience.EKS = "a b" }),
-		"azure audience, tab":    with(func(p *catalog.Peer) { p.Audience.Azure = "a\tb" }),
+		"subject with a space":   with(func(p *catalog.Peer) { p.Issuer, p.Subject = "https://issuer.example.com", "a b" }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.Error(t, single(peer).Validate())
 		})
 	}
+}
+
+func TestValidateCalleeAudience(t *testing.T) {
+	with := func(a catalog.Audience) *catalog.Catalog {
+		return &catalog.Catalog{Services: map[string]catalog.Service{
+			"shop/api": {Environments: map[string]catalog.ServiceEnvironment{"dev": {Peers: []catalog.Peer{}, Audience: a}}},
+		}}
+	}
+
+	assert.NoError(t, with(catalog.Audience{EKS: "api.shop.svc", Azure: "client-id"}).Validate())
+	assert.NoError(t, with(catalog.Audience{}).Validate())
+	assert.Error(t, with(catalog.Audience{EKS: "a b"}).Validate())
+	assert.Error(t, with(catalog.Audience{Azure: "a\tb"}).Validate())
 }
 
 // The schema holds these on its own, before the Go checks run: a tool that
@@ -383,31 +419,24 @@ func TestTheSchemaAloneRefusesWhatTheTokenFieldsDoNotAllow(t *testing.T) {
 	schema, err := policy.Schemas.ReadFile("schemas/calls.json")
 	require.NoError(t, err)
 
-	check := func(t *testing.T, doc string) error {
-		t.Helper()
-
+	check := func(doc string) error {
 		var v any
 		require.NoError(t, yaml.Unmarshal([]byte(doc), &v))
 
 		return config.Validate(v, schema)
 	}
 
-	peer := func(fields string) string {
-		return "services:\n  shop/api:\n    environments:\n      dev:\n        peers:\n          - {project: shop, serviceAccount: x, why: w, " + fields + "}\n"
-	}
+	assert.NoError(t, check(tokenSample))
 
-	assert.NoError(t, check(t, peer("issuer: 'https://issuer.example.com', subject: s, name: n, audience: {eks: a, azure: b}")))
-	assert.NoError(t, check(t, peer("audience: {azure: b}")))
-
-	for name, fields := range map[string]string{
-		"unknown audience cloud": "audience: {gcp: x}",
-		"empty audience":         "audience: {}",
-		"issuer over http":       "issuer: 'http://issuer.example.com'",
-		"subject with a space":   "subject: 'a b'",
-		"unknown peer field":     "tokenIssuer: x",
+	// Whatever Go would also refuse, the schema refuses first. The two the
+	// Go checks cannot stand in for are the pair and the audience's shape.
+	for _, name := range []string{
+		"audience on a peer", "unknown audience cloud", "empty audience", "audience as a string",
+		"issuer without subject", "subject without issuer", "issuer over http",
+		"subject with a space", "unknown peer field", "audience on the service",
 	} {
 		t.Run(name, func(t *testing.T) {
-			assert.Error(t, check(t, peer(fields)))
+			assert.Error(t, check(tokenDocs()[name]))
 		})
 	}
 }

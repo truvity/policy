@@ -55,6 +55,10 @@ type (
 		// Strict marks the component to run tls strict. Whether it takes
 		// effect is the estate's call: see [Estate.Enforced].
 		Strict bool `yaml:"strict,omitempty"`
+		// Audience is the callee's own audience in this environment, per
+		// cloud. It is the callee's and not each caller's: a callee has one
+		// audience for each cloud, and a token has exactly one. Optional.
+		Audience Audience `yaml:"audience,omitempty"`
 	}
 
 	// Peer is one identity allowed to call a service from outside its release.
@@ -70,34 +74,38 @@ type (
 		// grant takes ten months later.
 		Why string `yaml:"why"`
 
-		// The four fields below are optional and say how a caller that
+		// The three fields below are optional and say how a caller that
 		// presents a workload TOKEN, rather than a certificate, is
 		// recognised. They never change the grant itself: who may call is
 		// still the project or platform, namespace and serviceAccount
-		// above, and [Catalog.TLSPeers] ignores them.
+		// above, and [Catalog.TLSPeers] ignores them. The audience is not
+		// here: it is the callee's ([ServiceEnvironment.Audience]).
 
 		// Name is the caller's canonical name.
 		Name string `yaml:"name,omitempty"`
-		// Issuer is the URL of the cloud token issuer.
+		// Issuer is the URL of the cloud token issuer. It comes with
+		// Subject: the pair is the token identity.
 		Issuer string `yaml:"issuer,omitempty"`
-		// Subject is the token subject the caller presents.
+		// Subject is the token subject the caller presents. It comes with
+		// Issuer.
 		Subject string `yaml:"subject,omitempty"`
-		// Audience is the token audience, per cloud.
-		Audience Audience `yaml:"audience,omitempty"`
 	}
 
-	// Audience is the audience a caller's workload token is minted for, per
-	// cloud. A cloud left empty means the caller has no token there.
+	// Audience is the audience a callee takes tokens for, per cloud. A cloud
+	// left empty means the callee takes no token from it.
 	Audience struct {
-		// EKS is the audience of the token an EKS workload presents.
+		// EKS is the audience a token from EKS must carry. By convention
+		// "<service>.<namespace>.svc".
 		EKS string `yaml:"eks,omitempty"`
-		// Azure is the audience of the token an Azure workload presents:
-		// the client id of the Entra application.
+		// Azure is the audience a token from Azure must carry: the client
+		// id of the callee's Entra application, which differs per
+		// environment.
 		Azure string `yaml:"azure,omitempty"`
 	}
 
 	// WorkloadTokenPeer is a grant together with how its caller's workload
-	// token is recognised: [Catalog.WorkloadTokenPeers] derives it.
+	// token is recognised: [Catalog.WorkloadTokenPeers] derives it. The
+	// audience is the callee's: read it with [Catalog.AudienceFor].
 	WorkloadTokenPeer struct {
 		// Namespace and ServiceAccount are the account the grant resolves to,
 		// as in [transport.Peer].
@@ -106,7 +114,6 @@ type (
 		Name           string
 		Issuer         string
 		Subject        string
-		Audience       Audience
 	}
 
 	// Estate is what the catalog is checked against. The caller implements it
@@ -202,6 +209,10 @@ func (c *Catalog) Validate() error {
 				return fmt.Errorf("catalog: %s/%s: %w", key, environment, err)
 			}
 
+			if err := env.Audience.validate(); err != nil {
+				return fmt.Errorf("catalog: %s/%s: %w", key, environment, err)
+			}
+
 			seen := map[string]bool{}
 
 			for i := range env.Peers {
@@ -275,8 +286,14 @@ func (p *Peer) validate() error {
 
 // validateTokenIdentity checks the optional workload-token fields. All of them
 // may be absent; one that is present must be well-formed, so that a typo is
-// refused here and not discovered as a caller that never matches.
+// refused here and not discovered as a caller that never matches. Issuer and
+// subject come together: the pair is the token identity, and half of it
+// matches nothing.
 func (p *Peer) validateTokenIdentity(label string) error {
+	if (p.Issuer == "") != (p.Subject == "") {
+		return fmt.Errorf("peer %s: issuer and subject come together: the pair is the token identity", label)
+	}
+
 	if p.Issuer != "" {
 		u, err := url.Parse(p.Issuer)
 		if err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
@@ -284,9 +301,7 @@ func (p *Peer) validateTokenIdentity(label string) error {
 		}
 	}
 
-	for _, f := range []struct{ field, value string }{
-		{"name", p.Name}, {"subject", p.Subject}, {"audience.eks", p.Audience.EKS}, {"audience.azure", p.Audience.Azure},
-	} {
+	for _, f := range []struct{ field, value string }{{"name", p.Name}, {"subject", p.Subject}} {
 		if strings.ContainsAny(f.value, " \t\r\n") {
 			return fmt.Errorf("peer %s: %s %q holds whitespace", label, f.field, f.value)
 		}
@@ -295,9 +310,19 @@ func (p *Peer) validateTokenIdentity(label string) error {
 	return nil
 }
 
+func (a Audience) validate() error {
+	for _, f := range []struct{ field, value string }{{"audience.eks", a.EKS}, {"audience.azure", a.Azure}} {
+		if strings.ContainsAny(f.value, " \t\r\n") {
+			return fmt.Errorf("%s %q holds whitespace", f.field, f.value)
+		}
+	}
+
+	return nil
+}
+
 // HasTokenIdentity says the peer states any of the workload-token fields.
 func (p *Peer) HasTokenIdentity() bool {
-	return p.Name != "" || p.Issuer != "" || p.Subject != "" || p.Audience != (Audience{})
+	return p.Name != "" || p.Issuer != "" || p.Subject != ""
 }
 
 func (p *Peer) label() string {
@@ -481,6 +506,15 @@ func (c *Catalog) TLSPeers(project, environment string) map[string][]transport.P
 	return out
 }
 
+// AudienceFor returns the audience a callee takes tokens for in one
+// environment, per cloud: the zero [Audience] when the catalog states none or
+// never mentions the pair. The callee is the "<project>/<component>" of
+// [Catalog.PeersFor], and the audience is the callee's, so it is read here and
+// not off any caller.
+func (c *Catalog) AudienceFor(project, component, environment string) Audience {
+	return c.Services[project+"/"+component].Environments[environment].Audience
+}
+
 // WorkloadTokenPeers derives, for one project in one environment, the peers
 // that state a workload-token identity: component → those peers, with the
 // account each resolves to. A peer that states none is left out, and a
@@ -513,7 +547,6 @@ func (c *Catalog) WorkloadTokenPeers(project, environment string) map[string][]W
 				Name:           peer.Name,
 				Issuer:         peer.Issuer,
 				Subject:        peer.Subject,
-				Audience:       peer.Audience,
 			})
 		}
 	}
