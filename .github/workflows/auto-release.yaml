@@ -1,8 +1,11 @@
-# Automatic PATCH releases (docs/contracts/release.md §4): when merged
+# Automatic releases (docs/contracts/release.md §4). A PATCH: when merged
 # dependency bumps have moved master past the latest tag, the shared
 # workflow cuts the next patch — weekly, or immediately for a push whose
-# merged pull request carries the `security` label. It never cuts a minor,
-# a major or a first release; those are a person's tag.
+# merged pull request carries the `security` label or is a `fix:`. A MINOR or
+# a major is a person's `chore: release vX.Y.Z` pull request: it writes
+# `## vX.Y.Z` at the top of CHANGELOG.md, and the bot tags that merge at once
+# (ci-workflows v7.1.0), so no release tag is pushed by hand. A first release
+# stays a person's tag.
 #
 # DOUBLY GUARDED, off by default: the issuer must be configured for the
 # organisation AND vars.AUTO_RELEASE must be "true" — flipping it is the
@@ -33,7 +36,7 @@ permissions:
 jobs:
   tag:
     if: vars.AUTO_RELEASE == 'true' && vars.ACCESS_ROSTER_ISSUER != ''
-    uses: truvity/ci-workflows/.github/workflows/auto-release.yaml@81bc1cd3003294d9bdc0f141956a432b8b33d423 # v5.13.0
+    uses: truvity/ci-workflows/.github/workflows/auto-release.yaml@f0cdced3f974d769e32919ca5e2852315fae4f1b # v7.1.0
     with:
       token-source: access-roster
       access-roster-issuer: ${{ vars.ACCESS_ROSTER_ISSUER }}
