@@ -699,6 +699,174 @@ func TestSpiffeIDIsTheShapeAPeerIsReadBy(t *testing.T) {
 	}
 }
 
+func TestSpiffeIDK8sIsTheClusterQualifiedForm(t *testing.T) {
+	id := transport.SpiffeIDK8s("env.example.internal", "c1", "ns1", "sa1")
+	if id != "spiffe://env.example.internal/k8s/c1/ns/ns1/sa/sa1" {
+		t.Fatalf("id %q", id)
+	}
+
+	// What it emits, ParseSpiffeID reads back: the two are one spelling.
+	got, err := transport.ParseSpiffeID(id)
+	must(t, err)
+
+	want := transport.SpiffeParts{TrustDomain: "env.example.internal", Cluster: "c1", Namespace: "ns1", ServiceAccount: "sa1"}
+	if got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+
+	// SpiffeID is still the short form: nothing emits the long one yet.
+	if short := transport.SpiffeID("env.example.internal", "ns1", "sa1"); strings.Contains(short, "/k8s/") {
+		t.Fatalf("SpiffeID emitted the cluster-qualified form: %q", short)
+	}
+}
+
+func TestParseSpiffeIDReadsBothFormsAndRefusesTheRest(t *testing.T) {
+	const td = "env.example.internal"
+
+	accepted := map[string]transport.SpiffeParts{
+		"short form": {
+			TrustDomain: td, Namespace: "shop", ServiceAccount: "web",
+		},
+		"cluster-qualified form": {
+			TrustDomain: td, Cluster: "c1", Namespace: "shop", ServiceAccount: "web",
+		},
+	}
+
+	ids := map[string]string{
+		"short form":             "spiffe://" + td + "/ns/shop/sa/web",
+		"cluster-qualified form": "spiffe://" + td + "/k8s/c1/ns/shop/sa/web",
+	}
+
+	for name, want := range accepted {
+		t.Run(name, func(t *testing.T) {
+			got, err := transport.ParseSpiffeID(ids[name])
+			must(t, err)
+
+			if got != want {
+				t.Fatalf("got %+v, want %+v", got, want)
+			}
+
+			// Both forms name the same account, whatever the cluster.
+			if peer := got.Peer(); peer != (transport.Peer{Namespace: "shop", ServiceAccount: "web"}) {
+				t.Fatalf("peer %+v", peer)
+			}
+		})
+	}
+
+	refused := map[string]string{
+		"wrong first segment":                   "spiffe://" + td + "/namespace/shop/sa/web",
+		"wrong account segment":                 "spiffe://" + td + "/ns/shop/serviceaccount/web",
+		"short form, a part missing":            "spiffe://" + td + "/ns/shop/sa",
+		"short form, an extra part":             "spiffe://" + td + "/ns/shop/sa/web/extra",
+		"short form, no path":                   "spiffe://" + td,
+		"short form, empty namespace":           "spiffe://" + td + "/ns//sa/web",
+		"short form, empty account":             "spiffe://" + td + "/ns/shop/sa/",
+		"cluster form, wrong cluster segment":   "spiffe://" + td + "/cluster/c1/ns/shop/sa/web",
+		"cluster form, cluster before ns only":  "spiffe://" + td + "/k8s/c1/ns/shop",
+		"cluster form, no cluster name":         "spiffe://" + td + "/k8s/ns/shop/sa/web",
+		"cluster form, empty cluster":           "spiffe://" + td + "/k8s//ns/shop/sa/web",
+		"cluster form, wrong ns segment":        "spiffe://" + td + "/k8s/c1/namespace/shop/sa/web",
+		"cluster form, wrong sa segment":        "spiffe://" + td + "/k8s/c1/ns/shop/account/web",
+		"cluster form, an extra part":           "spiffe://" + td + "/k8s/c1/ns/shop/sa/web/extra",
+		"cluster form, empty namespace":         "spiffe://" + td + "/k8s/c1/ns//sa/web",
+		"cluster form, empty account":           "spiffe://" + td + "/k8s/c1/ns/shop/sa/",
+		"cluster after the account":             "spiffe://" + td + "/ns/shop/sa/web/k8s/c1",
+		"cluster between namespace and account": "spiffe://" + td + "/ns/shop/k8s/c1/sa/web",
+		"two clusters":                          "spiffe://" + td + "/k8s/c1/k8s/c2/ns/shop/sa/web",
+		"not spiffe":                            "https://" + td + "/ns/shop/sa/web",
+		"no trust domain":                       "spiffe:///ns/shop/sa/web",
+		"a port":                                "spiffe://" + td + ":8443/ns/shop/sa/web",
+		"a query":                               "spiffe://" + td + "/ns/shop/sa/web?x=1",
+		"a fragment":                            "spiffe://" + td + "/ns/shop/sa/web#x",
+		"empty":                                 "",
+	}
+
+	for name, id := range refused {
+		t.Run("refuses "+name, func(t *testing.T) {
+			if got, err := transport.ParseSpiffeID(id); err == nil {
+				t.Fatalf("%q was accepted as %+v", id, got)
+			}
+		})
+	}
+}
+
+// A peer is admitted by its account whichever form its certificate carries,
+// and a form that is neither is refused at the handshake. Both halves run
+// through a real handshake, on both sides of the connection.
+func TestAPeerIsAdmittedByAccountInEitherFormOfItsIdentity(t *testing.T) {
+	withPath := func(path string) func(*x509.Certificate) {
+		return func(c *x509.Certificate) {
+			c.URIs = []*url.URL{{Scheme: "spiffe", Host: trustDomain, Path: path}}
+		}
+	}
+
+	cases := map[string]struct {
+		path string
+		want string // empty: admitted
+	}{
+		"short form":                       {path: "/ns/shop/sa/api"},
+		"cluster-qualified form":           {path: "/k8s/c1/ns/shop/sa/api"},
+		"cluster-qualified, other cluster": {path: "/k8s/c2/ns/shop/sa/api"},
+		"cluster-qualified, other account": {path: "/k8s/c1/ns/shop/sa/stranger", want: "shop/stranger is not a peer this service admits"},
+		"wrong cluster segment":            {path: "/cluster/c1/ns/shop/sa/api", want: "does not name a namespace and an account"},
+		"empty cluster":                    {path: "/k8s//ns/shop/sa/api", want: "names an empty cluster"},
+		"extra part":                       {path: "/k8s/c1/ns/shop/sa/api/x", want: "does not name a cluster, a namespace and an account"},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			ca := newAuthority(t)
+
+			server, err := transport.Load(ca.issue(t, "server", "shop", "web",
+				transport.Peer{Namespace: "shop", ServiceAccount: "api"}), nil)
+			must(t, err)
+
+			client, err := transport.Load(ca.issue(t, "client", "shop", "api",
+				transport.Peer{Namespace: "shop", ServiceAccount: "api"}), nil)
+			must(t, err)
+
+			// The server admits the account it names, as the caller.
+			bentClient, err := transport.Load(ca.issueShaped(t, "bent-client", withPath(tc.path),
+				transport.Peer{Namespace: "shop", ServiceAccount: "web"}), nil)
+			must(t, err)
+
+			// The caller admits the account it names, as the server.
+			bentServer, err := transport.Load(ca.issueShaped(t, "bent-server", withPath(tc.path),
+				transport.Peer{Namespace: "shop", ServiceAccount: "api"}), nil)
+			must(t, err)
+
+			// The bent server, seen by a client that admits shop/api.
+			url, httpClient, _, _ := serve(t, bentServer, client)
+			_, err = httpClient.Get(url)
+
+			if tc.want == "" {
+				must(t, err)
+			} else {
+				mustFail(t, err)
+				mustFailWith(t, err, tc.want)
+			}
+
+			// The bent client, seen by a server that admits shop/api.
+			url, httpClient, errs, closed := serve(t, server, bentClient)
+			resp, err := httpClient.Get(url)
+
+			if tc.want == "" {
+				must(t, err)
+				_ = resp.Body.Close()
+
+				return
+			}
+
+			mustFail(t, err)
+			waitClosed(t, closed)
+
+			if !strings.Contains(errs.String(), tc.want) {
+				t.Fatalf("the server did not say why: %q", errs.String())
+			}
+		})
+	}
+}
+
 func TestStrictOnAGatewayFrontedWorkloadIsRefused(t *testing.T) {
 	if err := transport.CheckMode(transport.Strict, true); err == nil {
 		t.Fatal("strict on a gateway-fronted workload must be refused")

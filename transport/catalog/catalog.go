@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -68,6 +69,44 @@ type (
 		// Why is required: a grant with no reason is the shape a stale
 		// grant takes ten months later.
 		Why string `yaml:"why"`
+
+		// The four fields below are optional and say how a caller that
+		// presents a workload TOKEN, rather than a certificate, is
+		// recognised. They never change the grant itself: who may call is
+		// still the project or platform, namespace and serviceAccount
+		// above, and [Catalog.TLSPeers] ignores them.
+
+		// Name is the caller's canonical name.
+		Name string `yaml:"name,omitempty"`
+		// Issuer is the URL of the cloud token issuer.
+		Issuer string `yaml:"issuer,omitempty"`
+		// Subject is the token subject the caller presents.
+		Subject string `yaml:"subject,omitempty"`
+		// Audience is the token audience, per cloud.
+		Audience Audience `yaml:"audience,omitempty"`
+	}
+
+	// Audience is the audience a caller's workload token is minted for, per
+	// cloud. A cloud left empty means the caller has no token there.
+	Audience struct {
+		// EKS is the audience of the token an EKS workload presents.
+		EKS string `yaml:"eks,omitempty"`
+		// Azure is the audience of the token an Azure workload presents:
+		// the client id of the Entra application.
+		Azure string `yaml:"azure,omitempty"`
+	}
+
+	// WorkloadTokenPeer is a grant together with how its caller's workload
+	// token is recognised: [Catalog.WorkloadTokenPeers] derives it.
+	WorkloadTokenPeer struct {
+		// Namespace and ServiceAccount are the account the grant resolves to,
+		// as in [transport.Peer].
+		Namespace      string
+		ServiceAccount string
+		Name           string
+		Issuer         string
+		Subject        string
+		Audience       Audience
 	}
 
 	// Estate is what the catalog is checked against. The caller implements it
@@ -203,6 +242,10 @@ func (p *Peer) validate() error {
 		return fmt.Errorf("peer %s: serviceAccount %q is not a bare name", label, p.ServiceAccount)
 	}
 
+	if err := p.validateTokenIdentity(label); err != nil {
+		return err
+	}
+
 	if p.Project != "" {
 		if !nameRE.MatchString(p.Project) {
 			return fmt.Errorf("peer project %q is not a bare name", p.Project)
@@ -228,6 +271,33 @@ func (p *Peer) validate() error {
 	}
 
 	return nil
+}
+
+// validateTokenIdentity checks the optional workload-token fields. All of them
+// may be absent; one that is present must be well-formed, so that a typo is
+// refused here and not discovered as a caller that never matches.
+func (p *Peer) validateTokenIdentity(label string) error {
+	if p.Issuer != "" {
+		u, err := url.Parse(p.Issuer)
+		if err != nil || u.Scheme != "https" || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+			return fmt.Errorf("peer %s: issuer %q is not an https URL without a query or fragment", label, p.Issuer)
+		}
+	}
+
+	for _, f := range []struct{ field, value string }{
+		{"name", p.Name}, {"subject", p.Subject}, {"audience.eks", p.Audience.EKS}, {"audience.azure", p.Audience.Azure},
+	} {
+		if strings.ContainsAny(f.value, " \t\r\n") {
+			return fmt.Errorf("peer %s: %s %q holds whitespace", label, f.field, f.value)
+		}
+	}
+
+	return nil
+}
+
+// HasTokenIdentity says the peer states any of the workload-token fields.
+func (p *Peer) HasTokenIdentity() bool {
+	return p.Name != "" || p.Issuer != "" || p.Subject != "" || p.Audience != (Audience{})
 }
 
 func (p *Peer) label() string {
@@ -406,6 +476,46 @@ func (c *Catalog) TLSPeers(project, environment string) map[string][]transport.P
 		}
 
 		out[component] = resolved
+	}
+
+	return out
+}
+
+// WorkloadTokenPeers derives, for one project in one environment, the peers
+// that state a workload-token identity: component → those peers, with the
+// account each resolves to. A peer that states none is left out, and a
+// component with none has no key; nil when no component has one. It is the
+// companion of [Catalog.TLSPeers], whose output it does not touch: a consumer
+// that admits callers by token reads this, one that admits them by certificate
+// reads that.
+func (c *Catalog) WorkloadTokenPeers(project, environment string) map[string][]WorkloadTokenPeer {
+	var out map[string][]WorkloadTokenPeer
+
+	for _, key := range c.keys() {
+		p, component, err := splitKey(key)
+		if err != nil || p != project {
+			continue
+		}
+
+		for _, peer := range c.PeersFor(p, component, environment) {
+			if !peer.HasTokenIdentity() {
+				continue
+			}
+
+			if out == nil {
+				out = map[string][]WorkloadTokenPeer{}
+			}
+
+			ns, sa, _ := peer.Resolve("")
+			out[component] = append(out[component], WorkloadTokenPeer{
+				Namespace:      ns,
+				ServiceAccount: sa,
+				Name:           peer.Name,
+				Issuer:         peer.Issuer,
+				Subject:        peer.Subject,
+				Audience:       peer.Audience,
+			})
+		}
 	}
 
 	return out
