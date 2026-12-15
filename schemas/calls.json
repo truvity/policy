@@ -64,7 +64,7 @@
     },
     "peer": {
       "type": "object",
-      "description": "One caller, in one of three forms. A project peer names a project and a serviceAccount (its namespace is the project's own name). A platform peer names a platform, a namespace and a serviceAccount. A token-only peer is a caller with no Kubernetes identity (an AWS role, where the subject is the role ARN; an Azure Container Apps managed identity, where it is the managed identity's object id): exactly name, issuer, subject and why, and no project, platform, namespace or serviceAccount. A token-only peer is never rendered into `tls.peers`: it is not a certificate identity. A project peer without issuer and subject is derived by the consumer as the EKS issuer of the cluster the callee runs on in that environment, with subject `system:serviceaccount:<ns>:<sa>`. A peer on another cluster (cross_cluster) MUST state issuer and subject explicitly.",
+      "description": "One caller, in one of three forms. A project peer names a project and a serviceAccount (its namespace is the project's own name). A platform peer names a platform, a namespace and a serviceAccount. A token-only peer is a caller with no Kubernetes identity (an AWS role, where the subject is the role ARN; an Azure Container Apps managed identity, where it is the managed identity's object id): exactly name, issuer, subject and why, and no project, platform, namespace or serviceAccount. A token-only peer is never rendered into `tls.peers`: it is not a certificate identity. A project or platform peer is admitted by workload token only when it states name, or issuer and subject; a peer that states none is certificate-only and is not returned by WorkloadTokenPeers. A project peer that states name but not issuer and subject is derived by the consumer as the EKS issuer of the cluster the callee runs on in that environment, with subject `system:serviceaccount:<ns>:<sa>`. A peer on another cluster (cross_cluster) MUST state issuer and subject explicitly.",
       "additionalProperties": false,
       "required": ["why"],
       "properties": {
@@ -76,7 +76,7 @@
         "name": {
           "type": "string",
           "pattern": "^\\S+$",
-          "description": "Optional on a project or platform peer, required on a token-only one. The canonical name of the caller, for a callee that admits it by a workload token rather than by certificate. Read by the consumer; the catalog does not interpret it."
+          "description": "Optional on a project or platform peer, required on a token-only one. The canonical name of the caller, for a callee that admits it by a workload token rather than by certificate. Read by the consumer; the catalog does not interpret it. Stating it (or the issuer and subject pair) is what opts this grant into workload-token admission; without any of them the grant is certificate-only."
         },
         "issuer": {
           "type": "string",

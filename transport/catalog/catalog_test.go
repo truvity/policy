@@ -704,12 +704,13 @@ func TestAWSAudienceIsOptionalBesideEKSAndAzure(t *testing.T) {
 	}
 }
 
-// The consumer's derivation for a project peer without issuer and subject is
-// written in the schema, where the catalog's authors read it.
-func TestTheSchemaStatesHowAProjectPeerWithoutATokenIdentityIsDerived(t *testing.T) {
+// The opt-in and the consumer's derivation for a project peer are written in
+// the schema, where the catalog's authors read it.
+func TestTheSchemaStatesHowAProjectPeerOptsIntoWorkloadTokenAdmission(t *testing.T) {
 	schema, err := policy.Schemas.ReadFile("schemas/calls.json")
 	require.NoError(t, err)
 
-	assert.Contains(t, string(schema), "A project peer without issuer and subject is derived by the consumer as the EKS issuer of the cluster the callee runs on in that environment, with subject `system:serviceaccount:<ns>:<sa>`. A peer on another cluster (cross_cluster) MUST state issuer and subject explicitly.")
+	assert.Contains(t, string(schema), "A project or platform peer is admitted by workload token only when it states name, or issuer and subject; a peer that states none is certificate-only and is not returned by WorkloadTokenPeers. A project peer that states name but not issuer and subject is derived by the consumer as the EKS issuer of the cluster the callee runs on in that environment, with subject `system:serviceaccount:<ns>:<sa>`. A peer on another cluster (cross_cluster) MUST state issuer and subject explicitly.")
+	assert.Contains(t, string(schema), "Stating it (or the issuer and subject pair) is what opts this grant into workload-token admission; without any of them the grant is certificate-only.")
 	assert.Contains(t, string(schema), "When `aws` is absent, a consumer may fall back to `eks`.")
 }
