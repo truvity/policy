@@ -42,6 +42,24 @@ client id, which differs per environment. The peers are read through
 `WorkloadTokenPeers` and the audience through `AudienceFor`; `TLSPeers` and the
 grant itself ignore them, and a catalog without them is valid as it always was.
 
+A project peer without `issuer` and `subject` is derived by the consumer as the
+EKS issuer of the cluster the callee runs on in that environment, with subject
+`system:serviceaccount:<ns>:<sa>`. A peer on another cluster (cross_cluster)
+MUST state `issuer` and `subject` explicitly.
+
+The audience also takes an `aws` key, for callers that use AWS outbound identity
+federation (`sts:GetWebIdentityToken`). When `aws` is absent, a consumer may
+fall back to `eks`.
+
+**A token-only peer** is a caller with no Kubernetes identity: an AWS role
+(the subject is the role ARN), or an Azure Container Apps managed identity (the
+subject is its object id). It states exactly `name`, `issuer`, `subject` and
+`why`, all four required, and no `project`, `platform`, `namespace` or
+`serviceAccount`. It is not a certificate identity, so it never reaches
+`tls.peers`: `TLSPeers` skips it, `Peer.Resolve` gives nothing for it, and the
+estate checks have no project to look up for it. `WorkloadTokenPeers` returns
+it with an empty namespace and account.
+
 ## The two forms of a SPIFFE ID
 
 A peer's identity is read in either form: `spiffe://<trust domain>/ns/<namespace>/sa/<account>`,
