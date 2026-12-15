@@ -11,6 +11,8 @@ subjects under them are the GitHub Release's own list.
 - **The component contract's "Applies to" table lists `tailscale`'s image.**
   The repository now publishes one, so it ships a chart, an image and a Go
   module.
+- **`golang.org/x/net` v0.64.0**, which fixes GO-2026-7051. The module's
+  `x/sync`, `x/sys` and `x/text` requirements move with it.
 
 ## v1.60.0 — 2026-12-15
 
