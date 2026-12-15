@@ -4,6 +4,14 @@ What changed for someone consuming this repository, newest first, one
 heading per tag. The prose bullets are written for a consumer; the commit
 subjects under them are the GitHub Release's own list.
 
+## Unreleased
+
+### Fixed
+
+- **The component contract's "Applies to" table lists `tailscale`'s image.**
+  The repository now publishes one, so it ships a chart, an image and a Go
+  module.
+
 ## v1.60.0 — 2026-12-15
 
 ### Added

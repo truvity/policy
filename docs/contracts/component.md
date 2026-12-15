@@ -816,7 +816,7 @@ later is in scope by the rule, not by being added here.
 | `ocictl` | CLIs, charts |
 | `openbao` | charts, Go module |
 | `policy` | contracts, Go module, packages, example charts and images |
-| `tailscale` | chart, Go module |
+| `tailscale` | chart, image, Go module |
 | `workstation` | CLIs |
 
 ## Conformance
