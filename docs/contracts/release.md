@@ -1,6 +1,6 @@
 # The release contract
 
-Version: 1.1 · Effective: 2026-10-05 · Changes: see [CHANGELOG](../../CHANGELOG.md)
+Version: 1.2 · Effective: 2026-12-15 · Changes: see [CHANGELOG](../../CHANGELOG.md)
 
 **Normative.** How a version is cut, what it means, and what a consumer
 must see before adopting it.
@@ -97,11 +97,22 @@ consumer reading a pin bump needs a different sentence — what changes in the
 output, what must be done first, whether a default moved. The file also
 travels with the source where a hosted release page does not.
 
-Every hand-cut tag has a heading ([component.md C5](component.md)): one
-`## vX.Y.Z` per minor or major tag, newest first, and at most one
-`## Unreleased` on top (an automatic patch that carries entries gets its
-heading too, below). A hand-cut tag that changed nothing a consumer can
-see still gets its heading, and says so.
+Every minor and major tag has a heading, written by the person who cuts it
+([component.md C5](component.md)): one `## vX.Y.Z — <date>` per minor or
+major tag, newest first, and at most one `## Unreleased` on top (an automatic
+patch that carries entries gets its heading too, below). A release that
+changed nothing a consumer can see still gets its heading, and says so.
+
+**The heading is the declaration.** A minor or major is cut from a
+**release pull request** titled `chore: release vX.Y.Z`. It renames the
+first `## Unreleased` to `## vX.Y.Z — <date>` (or, when nothing is pending,
+adds that heading) at the top of `CHANGELOG.md`, and changes nothing else.
+When it merges, the auto-release workflow reads the first `## ` heading of
+the changelog; if it names a version newer than the newest tag, the workflow
+tags exactly that version on the default branch's tip, at once, outside the
+weekly batch. `## Unreleased` on top declares nothing. A heading pull
+request under any other title is still tagged, but only by the next weekly
+run.
 
 An **automatic patch release** (a patch tag cut by the auto-release
 workflow) must not ship changes under `## Unreleased`. Before it cuts the
@@ -123,6 +134,9 @@ tag `vX.Y.Z`:
   while a hand-prepared heading pull request for a minor or major release
   is open. The person who cuts that release writes its heading; it covers
   everything since the previous heading.
+- When the first heading already declares a version newer than the newest
+  tag, it **must** tag exactly that version and write no heading of its
+  own, so a patch is never cut over a declared minor or major.
 - A repository whose rules require an approving review on every pull
   request **must** set `changelog-heading: never`, which restores the
   previous behaviour (tag, touch nothing, notes in the GitHub release): the
@@ -146,18 +160,25 @@ repository held to it must now do differently.
 
 ## 4. Who cuts a tag
 
-**Every first release, every minor and every major is cut by a person**,
-after the changelog heading for that version has merged. A minor or major
-carries a decision, and the tag is the moment someone made it.
+**Every first release is a person's tag**, pushed after the changelog heading
+for that version has merged.
 
-Automation may cut **patches only**: immediately for a security fix, and
-otherwise on a schedule when merged dependency bumps have moved the default
-branch past the latest tag.
+**Every minor and every major is a person's release pull request** (§3):
+`chore: release vX.Y.Z`, whose heading `## vX.Y.Z — <date>` at the top of
+`CHANGELOG.md` declares the version. A minor or major carries a decision, and
+merging that pull request is the moment someone made it; the bot tags the
+merge at once, so no release tag is pushed by hand.
+
+Automation otherwise cuts **patches only**: immediately for a security fix or
+a `fix:` merge, and on a schedule when merged dependency bumps have moved the
+default branch past the latest tag. It never chooses a minor or a major by
+itself; it only tags the one a person's release pull request declared.
 
 The trap in that split, worth stating because it has caught people: the
 scheduled lane asks whether the branch has moved, not *what* moved it. A
-feature merged and left untagged ships in the next automatic **patch**. So a
-minor is tagged when the feature merges, not when it is convenient.
+feature merged and left without its release pull request ships in the next
+automatic **patch**. So the `chore: release vX.Y.0` pull request is opened
+when the feature merges, not when it is convenient.
 
 ## 5. The build is the release
 
@@ -248,8 +269,8 @@ artifacts, and that install is what a release is measured by.
 |---|---|
 | 1. one tag | the release workflow stamps every artifact from one tag |
 | 2. versioning | review |
-| 3. changelog | the component contract's C5 check: a heading for the latest tag except an automatic patch (Z > 0, X.Y of the newest heading), one `Unreleased`; the auto-release workflow writes the heading of a patch that carries entries before it tags |
-| 4. who cuts | automation is armed for patches only |
+| 3. changelog | the component contract's C5 check: a heading for the latest tag except an automatic patch (Z > 0, X.Y of the newest heading), one `Unreleased`; the auto-release workflow writes the heading of a patch that carries entries before it tags, and tags the version a merged release pull request's first heading declares |
+| 4. who cuts | a first release is a person's tag; a minor or major is a person's `chore: release vX.Y.Z` pull request, tagged by the auto-release workflow (`.github/workflows/auto-release.yaml`, ci-workflows v7.1.0) on merge; every other automatic tag is a patch |
 | 2. stabilizing: no breaking patch; automatic patches are non-breaking `fix:` only | review — unchecked (the auto-release workflow does not yet read the product's state) |
 | 2. stable: the exit criteria | review — unchecked; criteria 3 and 4 are CI checks where a product has them |
 | 5. built in CI | the release runs only from a tag, in CI; one job builds then packages; the chart publish refuses an unpinned image; a test asserts every image declares every architecture, that no Dockerfile executes while building, and that no registry is hard-coded |

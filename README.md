@@ -231,11 +231,13 @@ repository to this shape.
 
 ## Releasing
 
-Manual tags: every first release, minor and major is a tag pushed by a
-person after the CHANGELOG heading for that version has merged
+A first release is a tag pushed by a person after the CHANGELOG heading for
+that version has merged. A minor or major is a person's `chore: release
+vX.Y.Z` pull request: it writes `## vX.Y.Z — <date>` at the top of the
+CHANGELOG, and the bot tags that merge at once
 ([release.md §4](docs/contracts/release.md)). Automatic patch releases are
 cut by a bot and need no CHANGELOG heading: their notes are the GitHub
-release's, and the next hand-cut heading covers them.
+release's, and the next release heading covers them.
 
 ## Licence
 

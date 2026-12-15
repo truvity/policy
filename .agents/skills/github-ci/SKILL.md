@@ -79,16 +79,16 @@ External source of truth (needs network): [github.com/truvity/policy](https://gi
   language packages; the product publishes its own images and two charts in one
   ordered job and does not republish the library. The tag stamps owned
   artifacts; dependencies retain upstream pins. `references/release.md`.
-- **`auto-release.yaml` — PATCH releases only** (release.md §4): weekly, or
-  immediately for a push whose merged pull request carries the `security`
-  label. Doubly guarded (issuer configured AND `vars.AUTO_RELEASE`), no app key
+- **`auto-release.yaml` — patches, and the minor or major a release pull
+  request declares** (release.md §4): weekly, or immediately for a push whose
+  merged pull request carries the `security` label or is a `fix:`; a merged
+  `chore: release vX.Y.Z` pull request is tagged at once. Doubly guarded (issuer configured AND `vars.AUTO_RELEASE`), no app key
   committed — the job exchanges its identity token for one narrowed to this
   repository. Needs the tagging App's ruleset bypass; with mandatory review use
   `changelog-heading: never` (release §3) and review the schedule's range so an
   untagged feature cannot ship as the next patch. The example has armed the
   v7.x workflow with a release pull request for every release (see
-  `references/workflows.md`); that tags any version a merged release PR names,
-  which release §4's "patches only" does not yet describe.
+  `references/workflows.md`); policy now does the same for minors and majors.
 
 ## Renovate and the parity job
 

@@ -4,6 +4,24 @@ What changed for someone consuming this repository, newest first, one
 heading per tag. The prose bullets are written for a consumer; the commit
 subjects under them are the GitHub Release's own list.
 
+## Unreleased
+
+### Contracts
+
+- **The release contract is 1.2: a minor or a major is cut from a release
+  pull request.** [§4](docs/contracts/release.md) no longer says every minor
+  and major is a hand-pushed tag. A person opens `chore: release vX.Y.Z`,
+  which writes `## vX.Y.Z — <date>` at the top of `CHANGELOG.md` (§3), and
+  the auto-release workflow tags that merge at once; a heading pull request
+  under another title is tagged only by the next weekly run. A first release
+  stays a person's tag, and the patch lanes are unchanged. The trap in §4 is
+  reworded for the new lane: a feature merged without its release pull
+  request still ships in the next automatic patch. The workflow moves to
+  ci-workflows v7.1.0. **What a repository held to the contract does
+  differently:** nothing, unless it arms the same workflow; then it opens a
+  `chore: release` pull request instead of pushing a tag. Nothing a consumer
+  runs changes.
+
 ## v1.59.2 — 2026-12-14
 
 - Dependency updates.

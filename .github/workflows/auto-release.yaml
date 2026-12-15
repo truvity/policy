@@ -3,7 +3,7 @@
 # workflow cuts the next patch — weekly, or immediately for a push whose
 # merged pull request carries the `security` label or is a `fix:`. A MINOR or
 # a major is a person's `chore: release vX.Y.Z` pull request: it writes
-# `## vX.Y.Z` at the top of CHANGELOG.md, and the bot tags that merge at once
+# `## vX.Y.Z — <date>` at the top of CHANGELOG.md, and the bot tags that merge at once
 # (ci-workflows v7.1.0), so no release tag is pushed by hand. A first release
 # stays a person's tag.
 #
@@ -14,8 +14,10 @@
 #
 # NO APP KEY HERE. The job exchanges its own GitHub identity token at the
 # issuer for an installation token narrowed to this repository and to
-# `contents: write` + `pull_requests: read`. `id-token: write` below is
-# what the exchange needs; the shared workflow can only narrow it.
+# `contents: write` + `pull_requests: write` (the patch heading pull
+# request; `changelog-heading: never` would ask for `read`). `id-token:
+# write` below is what the exchange needs; the shared workflow can only
+# narrow it.
 name: Auto Release
 
 on:
