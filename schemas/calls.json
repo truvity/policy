@@ -50,6 +50,16 @@
       "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
       "description": "One account or project name, never a pattern."
     },
+    "audience": {
+      "type": "object",
+      "description": "Optional. The audience the caller's workload token is minted for, per cloud. A cloud absent here means the caller has no token on it.",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "eks": { "type": "string", "minLength": 1, "pattern": "^\\S+$", "description": "The audience of the token an EKS workload presents." },
+        "azure": { "type": "string", "minLength": 1, "pattern": "^\\S+$", "description": "The audience of the token an Azure workload presents: the client id of the Entra application." }
+      }
+    },
     "peer": {
       "type": "object",
       "additionalProperties": false,
@@ -59,7 +69,23 @@
         "platform": { "$ref": "#/$defs/name", "description": "A caller that is not a project (an ingress gateway, say); it states its own namespace." },
         "namespace": { "$ref": "#/$defs/name" },
         "serviceAccount": { "$ref": "#/$defs/name" },
-        "why": { "type": "string", "minLength": 1, "description": "Required: a grant with no reason is the shape a stale grant takes." }
+        "why": { "type": "string", "minLength": 1, "description": "Required: a grant with no reason is the shape a stale grant takes." },
+        "name": {
+          "type": "string",
+          "pattern": "^\\S+$",
+          "description": "Optional. The canonical name of the caller, for a callee that admits it by a workload token rather than by certificate. Read by the consumer; the catalog does not interpret it."
+        },
+        "issuer": {
+          "type": "string",
+          "pattern": "^https://[^\\s?#]+$",
+          "description": "Optional. The URL of the cloud token issuer that signs the caller's workload token (the `iss` claim a callee verifies against)."
+        },
+        "subject": {
+          "type": "string",
+          "pattern": "^\\S+$",
+          "description": "Optional. The token subject the caller presents (the `sub` claim a callee admits)."
+        },
+        "audience": { "$ref": "#/$defs/audience" }
       },
       "oneOf": [
         { "required": ["project"], "not": { "required": ["namespace"] } },

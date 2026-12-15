@@ -4,6 +4,29 @@ What changed for someone consuming this repository, newest first, one
 heading per tag. The prose bullets are written for a consumer; the commit
 subjects under them are the GitHub Release's own list.
 
+## Unreleased
+
+### Added
+
+- **A peer's SPIFFE ID is read in either form.** `transport` now accepts
+  `spiffe://<trust domain>/k8s/<cluster>/ns/<namespace>/sa/<account>` as well
+  as `spiffe://<trust domain>/ns/<namespace>/sa/<account>` and admits the same
+  account from both: the cluster is read, not compared, so an allow-list needs
+  no change. `transport.ParseSpiffeID` returns the trust domain, the cluster
+  (empty for the short form), the namespace and the account, and refuses any
+  other shape. `transport.SpiffeIDK8s` builds the new form. **Nothing emits
+  it yet:** `transport.SpiffeID`, `Peer.Resolve` and the certificates a
+  platform issues keep the short form. **Adoption:** a service built on this
+  version admits both forms; take it before a platform starts issuing the long
+  one.
+- **The calls catalog can say how a caller's workload token is recognised.**
+  A peer in `schemas/calls.json` takes four optional fields: `name`, `issuer`
+  (an https URL), `subject` and `audience` (an object with `eks` and `azure`).
+  They are on `catalog.Peer` (`Name`, `Issuer`, `Subject`, `Audience`), and
+  `Catalog.WorkloadTokenPeers(project, environment)` returns the peers that
+  state any of them, per component. `TLSPeers` and the grant rules are
+  unchanged, and a catalog without the fields validates as before.
+
 ## v1.59.2 — 2026-12-14
 
 - Dependency updates.
