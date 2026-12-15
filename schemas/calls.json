@@ -53,7 +53,7 @@
     },
     "audience": {
       "type": "object",
-      "description": "Optional. The audience of this callee in this environment, per cloud: a callee has one audience for each cloud, and a token has exactly one (ADR 0011 decision 5). It belongs to the callee, so it is stated once here and never per caller. By convention the EKS value is `<service>.<namespace>.svc`; the Azure value is the callee's Entra application client id, which differs per environment. A cloud absent here means the callee takes no token from it.",
+      "description": "Optional. The audience of this callee in this environment, per cloud: a callee has one audience for each cloud, and a token has exactly one. It belongs to the callee, so it is stated once here and never per caller. By convention the EKS value is `<service>.<namespace>.svc`; the Azure value is the callee's Entra application client id, which differs per environment. A cloud absent here means the callee takes no token from it.",
       "additionalProperties": false,
       "minProperties": 1,
       "properties": {
