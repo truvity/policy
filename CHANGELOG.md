@@ -19,13 +19,21 @@ subjects under them are the GitHub Release's own list.
   platform issues keep the short form. **Adoption:** a service built on this
   version admits both forms; take it before a platform starts issuing the long
   one.
-- **The calls catalog can say how a caller's workload token is recognised.**
-  A peer in `schemas/calls.json` takes four optional fields: `name`, `issuer`
-  (an https URL), `subject` and `audience` (an object with `eks` and `azure`).
-  They are on `catalog.Peer` (`Name`, `Issuer`, `Subject`, `Audience`), and
+- **The calls catalog can say how a caller's workload token is recognised,
+  and which audience a callee takes.** A peer in `schemas/calls.json` takes
+  three optional fields: `name`, and `issuer` (an https URL) with `subject`,
+  which come together (the pair is the token identity). An environment of a
+  service takes an optional `audience` object with `eks` and `azure`: the
+  callee's one audience for each cloud, stated once on the callee and never
+  per caller. By convention the EKS value is `<service>.<namespace>.svc`; the
+  Azure value is the callee's Entra application client id, which differs per
+  environment. They are on `catalog.Peer` (`Name`, `Issuer`, `Subject`) and
+  `catalog.ServiceEnvironment` (`Audience`, type `catalog.Audience`).
   `Catalog.WorkloadTokenPeers(project, environment)` returns the peers that
-  state any of them, per component. `TLSPeers` and the grant rules are
-  unchanged, and a catalog without the fields validates as before.
+  state any of the peer fields, per component, and
+  `Catalog.AudienceFor(project, component, environment)` the callee's
+  audience. `TLSPeers` and the grant rules are unchanged, and a catalog
+  without the fields validates as before.
 
 ## v1.59.2 — 2026-12-14
 

@@ -31,11 +31,16 @@ Who may call whom, across releases, is kept in one catalog
 checks them against the platform's projects and renders each release's
 `tls.peers`. A release's own internal calls are granted by its chart, not here.
 
-A grant may also say how a caller that presents a **workload token** instead of
-a certificate is recognised: optional `name`, `issuer`, `subject` and
-`audience` (`eks` and `azure`) on the peer. They are read through
-`WorkloadTokenPeers`; `TLSPeers` and the grant itself ignore them, and a
-catalog without them is valid as it always was.
+A grant may also say how a caller that presents a **workload token** instead
+of a certificate is recognised: optional `name` on the peer, and `issuer` with
+`subject` (they come together: the pair is the token identity). The audience is
+not the caller's but the callee's, so it is stated once on the environment of
+the service, `audience: {eks: ..., azure: ...}`: a callee has one audience for
+each cloud, and a token has exactly one. By convention the EKS value is
+`<service>.<namespace>.svc`; the Azure value is the callee's Entra application
+client id, which differs per environment. The peers are read through
+`WorkloadTokenPeers` and the audience through `AudienceFor`; `TLSPeers` and the
+grant itself ignore them, and a catalog without them is valid as it always was.
 
 ## The two forms of a SPIFFE ID
 
