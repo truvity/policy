@@ -4,53 +4,6 @@ What changed for someone consuming this repository, newest first, one
 heading per tag. The prose bullets are written for a consumer; the commit
 subjects under them are the GitHub Release's own list.
 
-## Unreleased
-
-### Added
-
-- **A peer's SPIFFE ID is read in either form.** `transport` now accepts
-  `spiffe://<trust domain>/k8s/<cluster>/ns/<namespace>/sa/<account>` as well
-  as `spiffe://<trust domain>/ns/<namespace>/sa/<account>` and admits the same
-  account from both: the cluster is read, not compared, so an allow-list needs
-  no change. `transport.ParseSpiffeID` returns the trust domain, the cluster
-  (empty for the short form), the namespace and the account, and refuses any
-  other shape. `transport.SpiffeIDK8s` builds the new form. **Nothing emits
-  it yet:** `transport.SpiffeID`, `Peer.Resolve` and the certificates a
-  platform issues keep the short form. **Adoption:** a service built on this
-  version admits both forms; take it before a platform starts issuing the long
-  one.
-- **The calls catalog can say how a caller's workload token is recognised,
-  and which audience a callee takes.** A peer in `schemas/calls.json` takes
-  three optional fields: `name`, and `issuer` (an https URL) with `subject`,
-  which come together (the pair is the token identity). An environment of a
-  service takes an optional `audience` object with `eks` and `azure`: the
-  callee's one audience for each cloud, stated once on the callee and never
-  per caller. By convention the EKS value is `<service>.<namespace>.svc`; the
-  Azure value is the callee's Entra application client id, which differs per
-  environment. They are on `catalog.Peer` (`Name`, `Issuer`, `Subject`) and
-  `catalog.ServiceEnvironment` (`Audience`, type `catalog.Audience`).
-  `Catalog.WorkloadTokenPeers(project, environment)` returns the peers that
-  state any of the peer fields, per component, and
-  `Catalog.AudienceFor(project, component, environment)` the callee's
-  audience. `TLSPeers` and the grant rules are unchanged, and a catalog
-  without the fields validates as before. The audience also takes `aws` (for
-  callers using AWS outbound identity federation, `sts:GetWebIdentityToken`;
-  `catalog.Audience{EKS, Azure, AWS}`): when it is absent, a consumer may fall
-  back to `eks`. A project peer without `issuer` and `subject` is derived by
-  the consumer as the EKS issuer of the callee's cluster with subject
-  `system:serviceaccount:<ns>:<sa>`; a peer on another cluster (cross_cluster)
-  MUST state both.
-- **The catalog has a third peer form, for a caller with no Kubernetes
-  identity.** A token-only peer (an AWS role, whose subject is the role ARN; an
-  Azure Container Apps managed identity, whose subject is its object id)
-  states exactly `name`, `issuer`, `subject` and `why`, all required, and no
-  project, platform, namespace or serviceAccount. The two existing forms are
-  unchanged. A token-only peer is not a certificate identity:
-  `Catalog.TLSPeers` skips it (the `tls.peers` it feeds gets no empty entry,
-  and is the same as without the peer), `Peer.Resolve` returns empty strings,
-  the estate checks pass over it, and `Catalog.WorkloadTokenPeers` returns it
-  with an empty namespace and account. `Peer.IsTokenOnly()` tells the form.
-
 ## v1.59.2 — 2026-12-14
 
 - Dependency updates.
