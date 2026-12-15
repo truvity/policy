@@ -58,13 +58,15 @@
       "minProperties": 1,
       "properties": {
         "eks": { "type": "string", "minLength": 1, "pattern": "^\\S+$", "description": "The audience a token from EKS must carry to be admitted by this callee." },
-        "azure": { "type": "string", "minLength": 1, "pattern": "^\\S+$", "description": "The audience a token from Azure must carry to be admitted by this callee: the client id of the callee's Entra application." }
+        "azure": { "type": "string", "minLength": 1, "pattern": "^\\S+$", "description": "The audience a token from Azure must carry to be admitted by this callee: the client id of the callee's Entra application." },
+        "aws": { "type": "string", "minLength": 1, "pattern": "^\\S+$", "description": "The audience a token minted by AWS outbound identity federation (sts:GetWebIdentityToken) must carry to be admitted by this callee. When `aws` is absent, a consumer may fall back to `eks`." }
       }
     },
     "peer": {
       "type": "object",
+      "description": "One caller, in one of three forms. A project peer names a project and a serviceAccount (its namespace is the project's own name). A platform peer names a platform, a namespace and a serviceAccount. A token-only peer is a caller with no Kubernetes identity (an AWS role, where the subject is the role ARN; an Azure Container Apps managed identity, where it is the managed identity's object id): exactly name, issuer, subject and why, and no project, platform, namespace or serviceAccount. A token-only peer is never rendered into `tls.peers`: it is not a certificate identity. A project peer without issuer and subject is derived by the consumer as the EKS issuer of the cluster the callee runs on in that environment, with subject `system:serviceaccount:<ns>:<sa>`. A peer on another cluster (cross_cluster) MUST state issuer and subject explicitly.",
       "additionalProperties": false,
-      "required": ["serviceAccount", "why"],
+      "required": ["why"],
       "properties": {
         "project": { "$ref": "#/$defs/name", "description": "A project of the estate; its namespace is its own name, so none is stated." },
         "platform": { "$ref": "#/$defs/name", "description": "A caller that is not a project (an ingress gateway, say); it states its own namespace." },
@@ -74,17 +76,17 @@
         "name": {
           "type": "string",
           "pattern": "^\\S+$",
-          "description": "Optional. The canonical name of the caller, for a callee that admits it by a workload token rather than by certificate. Read by the consumer; the catalog does not interpret it."
+          "description": "Optional on a project or platform peer, required on a token-only one. The canonical name of the caller, for a callee that admits it by a workload token rather than by certificate. Read by the consumer; the catalog does not interpret it."
         },
         "issuer": {
           "type": "string",
           "pattern": "^https://[^\\s?#]+$",
-          "description": "Optional, and only together with subject. The URL of the cloud token issuer that signs the caller's workload token (the `iss` claim a callee verifies against)."
+          "description": "Optional on a project or platform peer (only together with subject), required on a token-only one. The URL of the cloud token issuer that signs the caller's workload token (the `iss` claim a callee verifies against)."
         },
         "subject": {
           "type": "string",
           "pattern": "^\\S+$",
-          "description": "Optional, and only together with issuer. The token subject the caller presents (the `sub` claim a callee admits). The pair issuer and subject is the token identity."
+          "description": "Optional on a project or platform peer (only together with issuer), required on a token-only one. The token subject the caller presents (the `sub` claim a callee admits). The pair issuer and subject is the token identity."
         }
       },
       "dependentRequired": {
@@ -92,8 +94,19 @@
         "subject": ["issuer"]
       },
       "oneOf": [
-        { "required": ["project"], "not": { "required": ["namespace"] } },
-        { "required": ["platform", "namespace"] }
+        { "required": ["project", "serviceAccount"], "not": { "required": ["namespace"] } },
+        { "required": ["platform", "namespace", "serviceAccount"] },
+        {
+          "required": ["name", "issuer", "subject"],
+          "not": {
+            "anyOf": [
+              { "required": ["project"] },
+              { "required": ["platform"] },
+              { "required": ["namespace"] },
+              { "required": ["serviceAccount"] }
+            ]
+          }
+        }
       ]
     }
   }

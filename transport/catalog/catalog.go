@@ -62,7 +62,11 @@ type (
 	}
 
 	// Peer is one identity allowed to call a service from outside its release.
-	// Exactly one of Project or Platform is set. A Project peer's namespace is
+	// It has one of three forms. A token-only peer ([Peer.IsTokenOnly]) is a
+	// caller with no Kubernetes identity: it states Name, Issuer, Subject and
+	// Why and nothing else, and is never a certificate identity, so
+	// [Catalog.TLSPeers] and [Peer.Resolve] pass over it. Otherwise exactly
+	// one of Project or Platform is set. A Project peer's namespace is
 	// the project's own name, so it states none; a Platform peer, which has no
 	// project to resolve from, states its Namespace.
 	Peer struct {
@@ -97,6 +101,10 @@ type (
 		// EKS is the audience a token from EKS must carry. By convention
 		// "<service>.<namespace>.svc".
 		EKS string `yaml:"eks,omitempty"`
+		// AWS is the audience a token minted by AWS outbound identity
+		// federation (sts:GetWebIdentityToken) must carry. When it is absent
+		// a consumer may fall back to EKS.
+		AWS string `yaml:"aws,omitempty"`
 		// Azure is the audience a token from Azure must carry: the client
 		// id of the callee's Entra application, which differs per
 		// environment.
@@ -235,6 +243,10 @@ func (c *Catalog) Validate() error {
 }
 
 func (p *Peer) validate() error {
+	if p.IsTokenOnly() {
+		return p.validateTokenOnly()
+	}
+
 	if (p.Project == "") == (p.Platform == "") {
 		return errors.New("peer must name exactly one of project or platform")
 	}
@@ -284,6 +296,32 @@ func (p *Peer) validate() error {
 	return nil
 }
 
+// IsTokenOnly says the peer is a caller with no Kubernetes identity: it names
+// no project, platform, namespace or serviceAccount, and states a token
+// identity instead. It is a certificate identity of nobody, so what renders
+// `tls.peers` must not read it as one.
+func (p *Peer) IsTokenOnly() bool {
+	return p.Project == "" && p.Platform == "" && p.Namespace == "" && p.ServiceAccount == "" &&
+		(p.Name != "" || p.Issuer != "" || p.Subject != "")
+}
+
+// validateTokenOnly checks a token-only peer: name, issuer, subject and why,
+// all four required.
+func (p *Peer) validateTokenOnly() error {
+	label := p.label()
+
+	for _, f := range []struct{ field, value string }{{"name", p.Name}, {"issuer", p.Issuer}, {"subject", p.Subject}, {"why", p.Why}} {
+		if f.value == "" {
+			return fmt.Errorf("peer %s: %s is required on a peer with no project or platform (a token-only peer)", label, f.field)
+		}
+	}
+
+	return p.validateTokenIdentity(label)
+}
+
+// tokenKey is what a token-only peer is granted by: the token identity.
+func (p *Peer) tokenKey() string { return "token:" + p.Issuer + " " + p.Subject }
+
 // validateTokenIdentity checks the optional workload-token fields. All of them
 // may be absent; one that is present must be well-formed, so that a typo is
 // refused here and not discovered as a caller that never matches. Issuer and
@@ -311,7 +349,7 @@ func (p *Peer) validateTokenIdentity(label string) error {
 }
 
 func (a Audience) validate() error {
-	for _, f := range []struct{ field, value string }{{"audience.eks", a.EKS}, {"audience.azure", a.Azure}} {
+	for _, f := range []struct{ field, value string }{{"audience.eks", a.EKS}, {"audience.azure", a.Azure}, {"audience.aws", a.AWS}} {
 		if strings.ContainsAny(f.value, " \t\r\n") {
 			return fmt.Errorf("%s %q holds whitespace", f.field, f.value)
 		}
@@ -326,6 +364,10 @@ func (p *Peer) HasTokenIdentity() bool {
 }
 
 func (p *Peer) label() string {
+	if p.IsTokenOnly() {
+		return "token:" + p.Name
+	}
+
 	if p.Project != "" {
 		return "project:" + p.Project
 	}
@@ -333,8 +375,13 @@ func (p *Peer) label() string {
 	return "platform:" + p.Platform
 }
 
-// account is the "<namespace>/<serviceAccount>" the peer resolves to.
+// account is the "<namespace>/<serviceAccount>" the peer resolves to; a
+// token-only peer has none, and is keyed by its token identity instead.
 func (p *Peer) account() string {
+	if p.IsTokenOnly() {
+		return p.tokenKey()
+	}
+
 	ns, sa, _ := p.Resolve("")
 
 	return ns + "/" + sa
@@ -342,8 +389,14 @@ func (p *Peer) account() string {
 
 // Resolve returns the namespace and account the peer renders as, and its
 // SPIFFE identity in the given trust domain. A project peer's namespace is the
-// project's own name.
+// project's own name. A token-only peer resolves to nothing, three empty
+// strings, and not to a SPIFFE ID with empty parts: check [Peer.IsTokenOnly]
+// before using the result as an identity.
 func (p *Peer) Resolve(trustDomain string) (namespace, serviceAccount, spiffeID string) {
+	if p.IsTokenOnly() {
+		return "", "", ""
+	}
+
 	namespace = p.Namespace
 	if p.Project != "" {
 		namespace = p.Project
@@ -416,7 +469,9 @@ func (c *Catalog) checkEnforced(estate Estate) error {
 
 			granted := map[string]bool{}
 			for _, peer := range c.PeersFor(project, component, environment) {
-				granted[peer.account()] = true
+				if !peer.IsTokenOnly() {
+					granted[peer.account()] = true
+				}
 			}
 
 			for _, caller := range c.callers(project, environment) {
@@ -446,6 +501,10 @@ func (c *Catalog) callers(project, environment string) []caller {
 		}
 
 		for _, peer := range c.PeersFor(project, component, environment) {
+			if peer.IsTokenOnly() {
+				continue // a certificate handshake never sees it
+			}
+
 			if _, ok := first[peer.account()]; !ok {
 				first[peer.account()] = key
 			}
@@ -475,7 +534,9 @@ func (c *Catalog) PeersFor(project, component, environment string) []Peer {
 
 // TLSPeers derives a release's `tls.peers.<component>` values for one
 // environment: component → the accounts granted. A component the catalog does
-// not mention in the environment has no key; nil when none has.
+// not mention in the environment has no key; nil when none has. A token-only
+// peer is skipped: it has no namespace or account, and an entry for it would
+// be empty.
 func (c *Catalog) TLSPeers(project, environment string) map[string][]transport.Peer {
 	var out map[string][]transport.Peer
 
@@ -496,6 +557,10 @@ func (c *Catalog) TLSPeers(project, environment string) map[string][]transport.P
 
 		resolved := make([]transport.Peer, 0, len(peers))
 		for i := range peers {
+			if peers[i].IsTokenOnly() {
+				continue // not a certificate identity: an empty entry would break or widen tls.peers
+			}
+
 			ns, sa, _ := peers[i].Resolve("")
 			resolved = append(resolved, transport.Peer{Namespace: ns, ServiceAccount: sa})
 		}

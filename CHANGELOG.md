@@ -33,7 +33,23 @@ subjects under them are the GitHub Release's own list.
   state any of the peer fields, per component, and
   `Catalog.AudienceFor(project, component, environment)` the callee's
   audience. `TLSPeers` and the grant rules are unchanged, and a catalog
-  without the fields validates as before.
+  without the fields validates as before. The audience also takes `aws` (for
+  callers using AWS outbound identity federation, `sts:GetWebIdentityToken`;
+  `catalog.Audience{EKS, Azure, AWS}`): when it is absent, a consumer may fall
+  back to `eks`. A project peer without `issuer` and `subject` is derived by
+  the consumer as the EKS issuer of the callee's cluster with subject
+  `system:serviceaccount:<ns>:<sa>`; a peer on another cluster (cross_cluster)
+  MUST state both.
+- **The catalog has a third peer form, for a caller with no Kubernetes
+  identity.** A token-only peer (an AWS role, whose subject is the role ARN; an
+  Azure Container Apps managed identity, whose subject is its object id)
+  states exactly `name`, `issuer`, `subject` and `why`, all required, and no
+  project, platform, namespace or serviceAccount. The two existing forms are
+  unchanged. A token-only peer is not a certificate identity:
+  `Catalog.TLSPeers` skips it (the `tls.peers` it feeds gets no empty entry,
+  and is the same as without the peer), `Peer.Resolve` returns empty strings,
+  the estate checks pass over it, and `Catalog.WorkloadTokenPeers` returns it
+  with an empty namespace and account. `Peer.IsTokenOnly()` tells the form.
 
 ## v1.59.2 — 2026-12-14
 
