@@ -42,10 +42,17 @@ client id, which differs per environment. The peers are read through
 `WorkloadTokenPeers` and the audience through `AudienceFor`; `TLSPeers` and the
 grant itself ignore them, and a catalog without them is valid as it always was.
 
-A project peer without `issuer` and `subject` is derived by the consumer as the
-EKS issuer of the cluster the callee runs on in that environment, with subject
-`system:serviceaccount:<ns>:<sa>`. A peer on another cluster (cross_cluster)
-MUST state `issuer` and `subject` explicitly.
+A grant is admitted by workload token only when its peer opts in: it states
+`name`, or the `issuer` and `subject` pair, or it is token-only. A peer that
+states none of these is certificate-only. It stays in `tls.peers`, and
+`WorkloadTokenPeers` leaves it out. Adding `name` to a row is how that row
+starts to admit its caller by workload token too, so a grant can be moved over
+one row at a time.
+
+For a project peer that states `name` but not the pair, the consumer derives the
+issuer as the EKS issuer of the cluster the callee runs on in that environment,
+and the subject as `system:serviceaccount:<ns>:<sa>`. A peer on another cluster
+(cross_cluster) MUST state `issuer` and `subject` explicitly.
 
 The audience also takes an `aws` key, for callers that use AWS outbound identity
 federation (`sts:GetWebIdentityToken`). When `aws` is absent, a consumer may
