@@ -6,6 +6,17 @@ subjects under them are the GitHub Release's own list.
 
 ## Unreleased
 
+### Changed
+
+- **The catalog's estate check admits a row that only workload tokens can
+  use.** A project that mints no certificate identity in an environment may
+  still carry a row there when the row grants at least one peer, every peer
+  states a workload-token identity, and the row is not `strict`. A project
+  peer whose project mints no certificate identity is accepted when it states
+  a token identity. Any other row or peer on such a project is refused as
+  before, and the message still says "no workload identity". The `Estate`
+  interface does not change.
+
 ### Fixed
 
 - **The component contract's "Applies to" table lists `tailscale`'s image.**
