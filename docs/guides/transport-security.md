@@ -60,6 +60,24 @@ subject is its object id). It states exactly `name`, `issuer`, `subject` and
 estate checks have no project to look up for it. `WorkloadTokenPeers` returns
 it with an empty namespace and account.
 
+**A row admitted by token alone.** The estate check (`ValidateEstate`) refuses
+a row for a project that mints no certificate identity in that environment:
+its `tls.peers` never renders, so the grant reads as one nobody can act on.
+The exception is a row that is admitted by workload token alone. It grants at
+least one peer, every peer states a token identity (`name`, or `issuer` with
+`subject`, or is token-only), and it is not `strict`, because strict is a
+certificate handshake. Such a row is accepted, and a consumer that admits by
+token reads its callers through `WorkloadTokenPeers`. A project peer whose own
+project mints no certificate identity is accepted on the same terms: when it
+states a token identity it presents a token, not a certificate. A row or peer
+that meets neither condition is still refused, with the same message as
+before. The catalog does not require such a row to state `audience`, but a
+consumer that admits by token checks the audience and refuses to start
+without one, so state the callee's `audience` on the row (`eks` for a callee
+on EKS) or the consumer's render or start fails later. The token fields are
+still checked when the catalog is parsed, so a malformed identity is refused
+there, before the estate check is reached.
+
 ## The two forms of a SPIFFE ID
 
 A peer's identity is read in either form: `spiffe://<trust domain>/ns/<namespace>/sa/<account>`,

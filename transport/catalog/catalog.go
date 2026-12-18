@@ -130,8 +130,10 @@ type (
 		HasProject(project string) bool
 		HasEnvironment(environment string) bool
 		// HasIdentity says the project mints workload identities in the
-		// environment. A grant naming a project that cannot present one, or
-		// a callee that never renders `tls.peers` there, is refused.
+		// environment: certificates, the identity `tls.peers` admits by. A
+		// grant naming a project that cannot present one, or a callee that
+		// never renders `tls.peers` there, is refused, unless the grant is
+		// admitted by workload token alone (see [Catalog.ValidateEstate]).
 		HasIdentity(project, environment string) bool
 		// Enforced says the project's `strict` marks take effect there.
 		Enforced(project, environment string) bool
@@ -411,6 +413,17 @@ func (p *Peer) Resolve(trustDomain string) (namespace, serviceAccount, spiffeID 
 // enforced every strict component must grant every caller the catalog knows
 // for that project there — a caller granted on one component but not on a
 // strict sibling is refused at its handshake once strict takes effect.
+//
+// A grant admitted by workload token alone is the one exception to "mints
+// identities". A service whose project mints none in an environment may still
+// have a row there when the row is token-admitted: it grants at least one
+// peer, every peer states a workload-token identity ([Peer.HasTokenIdentity]),
+// and it is not strict, since strict is a certificate handshake. Such a row
+// never renders `tls.peers`, and its callers are read through
+// [Catalog.WorkloadTokenPeers]. In the same way, a project peer whose project
+// mints no identity is accepted when it states a workload-token identity: it
+// presents a token, not a certificate. Anything else is refused as before,
+// because it is a grant that nothing can act on.
 func (c *Catalog) ValidateEstate(estate Estate) error {
 	if estate == nil {
 		return errors.New("catalog: an estate is required for cross-validation")
@@ -434,8 +447,10 @@ func (c *Catalog) ValidateEstate(estate Estate) error {
 			}
 
 			if !estate.HasIdentity(project, environment) {
-				return fmt.Errorf("catalog: %s: project %q has no workload identity in %q, so tls.peers.%s never renders there",
-					key, project, environment, component)
+				if why := tokenAdmittedOnly(svc.Environments[environment]); why != "" {
+					return fmt.Errorf("catalog: %s: project %q has no workload identity in %q, so tls.peers.%s never renders there, and the row is not admitted by workload token alone: %s",
+						key, project, environment, component, why)
+				}
 			}
 
 			for _, peer := range svc.Environments[environment].Peers {
@@ -447,8 +462,8 @@ func (c *Catalog) ValidateEstate(estate Estate) error {
 					return fmt.Errorf("catalog: %s/%s: peer names project %q, which the estate does not have", key, environment, peer.Project)
 				}
 
-				if !estate.HasIdentity(peer.Project, environment) {
-					return fmt.Errorf("catalog: %s/%s: peer project %q has no workload identity in %q, so it can never present a certificate",
+				if !estate.HasIdentity(peer.Project, environment) && !peer.HasTokenIdentity() {
+					return fmt.Errorf("catalog: %s/%s: peer project %q has no workload identity in %q, so it can never present a certificate, and the peer states no workload-token identity",
 						key, environment, peer.Project, environment)
 				}
 			}
@@ -456,6 +471,27 @@ func (c *Catalog) ValidateEstate(estate Estate) error {
 	}
 
 	return c.checkEnforced(estate)
+}
+
+// tokenAdmittedOnly says why a row cannot be admitted by workload token alone,
+// or "" when it can: it grants at least one peer, every peer states a
+// workload-token identity, and it is not strict.
+func tokenAdmittedOnly(env ServiceEnvironment) string {
+	if env.Strict {
+		return "it is strict, and strict needs a certificate"
+	}
+
+	if len(env.Peers) == 0 {
+		return "it grants no peer"
+	}
+
+	for i := range env.Peers {
+		if !env.Peers[i].HasTokenIdentity() {
+			return fmt.Sprintf("peer %s states no workload-token identity", env.Peers[i].label())
+		}
+	}
+
+	return ""
 }
 
 func (c *Catalog) checkEnforced(estate Estate) error {

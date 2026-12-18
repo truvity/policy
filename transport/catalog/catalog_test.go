@@ -189,6 +189,72 @@ func TestValidateEstate(t *testing.T) {
 	})
 }
 
+// A project that mints no certificate identity in an environment may still
+// carry a row there when the row is admitted by workload token alone: at least
+// one peer, every peer stating a token identity, and not strict. Anything else
+// stays refused, because nothing could act on it.
+func TestValidateEstateAdmitsATokenOnlyRowWhereNoIdentityIsMinted(t *testing.T) {
+	// shop mints no identity in dev; legacy mints none anywhere.
+	noIdentity := estate{"shop": {"prod": "identity"}, "legacy": {}}
+
+	named := catalog.Peer{Project: "shop", ServiceAccount: "shop-prober", Name: "shop-prober", Why: "w"}
+	paired := catalog.Peer{
+		Project: "shop", ServiceAccount: "shop-batch", Issuer: "https://issuer.example.com", Subject: "system:serviceaccount:shop:shop-batch", Why: "w",
+	}
+	tokenOnly := catalog.Peer{Name: "ledger-lambda", Issuer: "https://sts.example.com/aws-federation", Subject: "role-arn-of-ledger-lambda", Why: "w"}
+	certOnly := catalog.Peer{Project: "shop", ServiceAccount: "shop-prober", Why: "w"}
+
+	row := func(strict bool, peers ...catalog.Peer) *catalog.Catalog {
+		return &catalog.Catalog{Services: map[string]catalog.Service{
+			"shop/api": {Environments: map[string]catalog.ServiceEnvironment{
+				"dev": {Peers: peers, Strict: strict},
+			}},
+		}}
+	}
+
+	t.Run("every peer states a token identity", func(t *testing.T) {
+		assert.NoError(t, row(false, named, paired, tokenOnly).ValidateEstate(noIdentity))
+	})
+	t.Run("a certificate-only peer", func(t *testing.T) {
+		err := row(false, named, certOnly).ValidateEstate(noIdentity)
+		assert.ErrorContains(t, err, "no workload identity")
+		assert.ErrorContains(t, err, "states no workload-token identity")
+	})
+	t.Run("strict", func(t *testing.T) {
+		err := row(true, named).ValidateEstate(noIdentity)
+		assert.ErrorContains(t, err, "no workload identity")
+		assert.ErrorContains(t, err, "strict")
+	})
+	t.Run("no peer", func(t *testing.T) {
+		err := row(false).ValidateEstate(noIdentity)
+		assert.ErrorContains(t, err, "no workload identity")
+		assert.ErrorContains(t, err, "grants no peer")
+	})
+	t.Run("a peer project without identity that states a token identity", func(t *testing.T) {
+		legacy := catalog.Peer{Project: "legacy", ServiceAccount: "x", Name: "legacy-x", Why: "w"}
+		assert.NoError(t, single(legacy).ValidateEstate(estate{"shop": {"dev": "identity"}, "legacy": {}}))
+	})
+	t.Run("a peer project without identity that states none", func(t *testing.T) {
+		legacy := catalog.Peer{Project: "legacy", ServiceAccount: "x", Why: "w"}
+		err := single(legacy).ValidateEstate(estate{"shop": {"dev": "identity"}, "legacy": {}})
+		assert.ErrorContains(t, err, "no workload identity")
+		assert.ErrorContains(t, err, "states no workload-token identity")
+	})
+	t.Run("a malformed token identity is refused at parse, before the estate check", func(t *testing.T) {
+		doc := "services:\n  shop/api:\n    environments:\n      dev:\n        peers:\n" +
+			"          - {project: legacy, serviceAccount: x, issuer: \"https://issuer.example.com\", why: w}\n"
+		_, err := catalog.Parse([]byte(doc))
+		assert.Error(t, err, "an issuer without its subject")
+	})
+	t.Run("the row renders no tls.peers entry a consumer could act on", func(t *testing.T) {
+		// TLSPeers is unchanged: it is the consumer that renders nothing where
+		// the project mints no identity. WorkloadTokenPeers carries the callers.
+		c := row(false, named, tokenOnly)
+		require.NoError(t, c.ValidateEstate(noIdentity))
+		assert.Len(t, c.WorkloadTokenPeers("shop", "dev")["api"], 2)
+	})
+}
+
 func TestEnforcedStrictNeedsEveryKnownCallerGranted(t *testing.T) {
 	prober := catalog.Peer{Project: "shop", ServiceAccount: "shop-prober", Why: "w"}
 	c := &catalog.Catalog{Services: map[string]catalog.Service{
