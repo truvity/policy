@@ -2,8 +2,8 @@
   "lockfile_version": "1",
   "packages": {
     "editorconfig-checker@4.0.2": {
-      "last_modified": "2026-11-28T20:25:06Z",
-      "resolved": "github:NixOS/nixpkgs/9de57ddbd4f8f6001f08020a2db0187e2e499888#editorconfig-checker",
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575#editorconfig-checker",
       "source": "devbox-search",
       "version": "4.0.2",
       "systems": {
@@ -11,37 +11,37 @@
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/f7l4wbbxawbwy2a75pba7g1d7nvhpkah-editorconfig-checker-4.0.2",
+              "path": "/nix/store/ig43azl7qv4n15jjb2xzc8za1jipgl0w-editorconfig-checker-4.0.2",
               "default": true
             }
           ],
-          "store_path": "/nix/store/f7l4wbbxawbwy2a75pba7g1d7nvhpkah-editorconfig-checker-4.0.2"
+          "store_path": "/nix/store/ig43azl7qv4n15jjb2xzc8za1jipgl0w-editorconfig-checker-4.0.2"
         },
         "aarch64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/izhxxjkhbyfjzs8h1mx1kk9c5h565cr3-editorconfig-checker-4.0.2",
+              "path": "/nix/store/410vkqm1gpsbj4axcmrr35zjh24m7kv3-editorconfig-checker-4.0.2",
               "default": true
             }
           ],
-          "store_path": "/nix/store/izhxxjkhbyfjzs8h1mx1kk9c5h565cr3-editorconfig-checker-4.0.2"
+          "store_path": "/nix/store/410vkqm1gpsbj4axcmrr35zjh24m7kv3-editorconfig-checker-4.0.2"
         },
         "x86_64-linux": {
           "outputs": [
             {
               "name": "out",
-              "path": "/nix/store/6s6nsl5943196r5x2il3hxjq3k7vqmah-editorconfig-checker-4.0.2",
+              "path": "/nix/store/s1lqdy5zkv6ajzw7y8v5fmda0na55mz8-editorconfig-checker-4.0.2",
               "default": true
             }
           ],
-          "store_path": "/nix/store/6s6nsl5943196r5x2il3hxjq3k7vqmah-editorconfig-checker-4.0.2"
+          "store_path": "/nix/store/s1lqdy5zkv6ajzw7y8v5fmda0na55mz8-editorconfig-checker-4.0.2"
         }
       }
     },
     "github:NixOS/nixpkgs/nixpkgs-unstable": {
-      "last_modified": "2026-12-11T21:24:11Z",
-      "resolved": "github:NixOS/nixpkgs/5845f98838c97f955775009bea141c8e442b692c?lastModified=1797024251"
+      "last_modified": "2026-12-17T07:46:21Z",
+      "resolved": "github:NixOS/nixpkgs/1e69be93f90631933f1b6cb823bc985c152d2575?lastModified=1797493581"
     },
     "go@1.27.0": {
       "last_modified": "2026-08-27T07:16:00Z",
