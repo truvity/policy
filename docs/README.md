@@ -30,6 +30,9 @@ The index, by what you are here to do.
 - [contracts/docs.md](contracts/docs.md) — how a product's documentation is
   organised, which of it is generated, and what an estate repository may
   restate.
+- [contracts/ui.md](contracts/ui.md) — for a web application that adopts it:
+  design tokens, the page frame, states, words and accessibility. Nothing else
+  requires it.
 - [guides/](guides/README.md) — how to satisfy the above, one guide per
   aspect, each pointing at the file in the worked example where it is done.
 

@@ -4,6 +4,17 @@ What changed for someone consuming this repository, newest first, one
 heading per tag. The prose bullets are written for a consumer; the commit
 subjects under them are the GitHub Release's own list.
 
+## v1.63.0 — 2026-12-28
+
+### Contracts
+
+- **A [UI contract](docs/contracts/ui.md), version 1.0**, with its
+  [guide](docs/guides/ui.md) and a neutral default theme: design tokens, the
+  page frame, navigation, components, states, words, accessibility and the
+  limits a strict content security policy sets
+  ([0017](docs/decisions/0017-ui-is-rules-and-tokens-not-a-library.md)). It
+  binds only a repository that adopts it. **Adoption:** none required.
+
 ## v1.62.0 — 2026-12-28
 
 ### Added
