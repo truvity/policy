@@ -190,6 +190,8 @@ agents work on one. The contracts:
 - [release](docs/contracts/release.md) — one tag, what a version means
 - [component](docs/contracts/component.md) — the rules C1–C18 for every
   public repository that ships charts, images, libraries, CLIs or actions
+- [UI](docs/contracts/ui.md) — what a web application's pages do, in design
+  tokens, layout and behaviour; binding only on a repository that adopts it
 
 ## The rule that makes this repository public
 

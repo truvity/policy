@@ -59,7 +59,8 @@ so does the 7.0 compiler when asked.
 A product that renders HTML has more freedom here than a service does,
 because what it must not do — invent a second way to be configured, a second
 way to log, a second way to be probed — is already fixed by the service
-contract. The rest is design.
+contract. The rest is design, and a repository that wants it held adopts
+[the UI contract](../contracts/ui.md).
 
 ## Peer-locked groups
 

@@ -34,3 +34,4 @@ sales pitch.
 | [0014](0014-the-worked-example-lives-in-its-own-repository.md) | accepted | The worked example and the TypeScript, Python and Kotlin loaders live in their own repository; this one keeps a downstream canary |
 | [0015](0015-a-companys-configuration-is-a-pinned-validated-bundle.md) | accepted | A company's configuration is a validated bundle, accepted whole and pinned by digest |
 | [0016](0016-a-component-names-its-process-and-the-steps-before-it.md) | accepted | A component names its process and the steps before it, in the library |
+| [0017](0017-ui-is-rules-and-tokens-not-a-library.md) | accepted | A user interface is held by rules and tokens, not a shared component library; adopted per repository |
