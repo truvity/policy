@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/truvity/policy/schemas/fragments/alerts.json",
+  "title": "alerts",
+  "description": "The `alerts` block of a chart's values, read by the library chart's `service-lib.alerts`. The rules are the chart's own; a chart whose block also carries thresholds describes the block in its own schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enabled": { "type": "boolean" },
+    "kind": { "enum": ["PrometheusRule", "VMRule"], "description": "Defaults to PrometheusRule." },
+    "labels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "annotations": { "type": "object", "additionalProperties": { "type": "string" } }
+  }
+}

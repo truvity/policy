@@ -56,6 +56,14 @@ platform:
 
 func renderChart(t *testing.T, values ...string) ([]byte, error) {
 	t.Helper()
+
+	return renderTemplate(t, componentTemplate, append([]string{baseValues}, values...)...)
+}
+
+// renderTemplate renders a throwaway chart whose single template is the one
+// given, with the library beside it.
+func renderTemplate(t *testing.T, template string, values ...string) ([]byte, error) {
+	t.Helper()
 	if _, err := exec.LookPath("helm"); err != nil {
 		t.Skip("helm is not on PATH (devbox provides it)")
 	}
@@ -71,7 +79,7 @@ func renderChart(t *testing.T, values ...string) ([]byte, error) {
 		}
 	}
 	write("Chart.yaml", chartYAML)
-	write("templates/component.yaml", componentTemplate)
+	write("templates/component.yaml", template)
 	err := fs.WalkDir(charts.Library, "service-lib", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -88,7 +96,7 @@ func renderChart(t *testing.T, values ...string) ([]byte, error) {
 		t.Fatal(err)
 	}
 	args := []string{"template", "r", dir}
-	for i, v := range append([]string{baseValues}, values...) {
+	for i, v := range values {
 		name := filepath.Join(dir, "values-"+string(rune('a'+i))+".yaml")
 		if err := os.WriteFile(name, []byte(v), 0o600); err != nil {
 			t.Fatal(err)

@@ -184,6 +184,94 @@ for checking the pod's identity: a restart in the same pod never goes back
 through admission ([0013](../decisions/0013-pods-are-admitted-with-their-identity.md)).
 Work that can happen when the image is built belongs in the build.
 
+## Optional blocks: network policy, scrape object, alert rules, image
+
+`service-lib.component` renders none of these. A chart that wants one includes
+it beside the component, with the component spec plus the block it reads, taken
+from the chart's own values:
+
+```yaml
+{{- with include "service-lib.networkPolicy" (dict "context" $ "name" "web" "networkPolicy" .Values.networkPolicy) }}
+---
+{{ . }}
+{{- end }}
+```
+
+`service-lib.monitoring` takes `"monitoring"` the same way, and
+`service-lib.alerts` takes `"alerts"` and `"groups"`, the rule groups the chart
+builds itself. Each renders nothing unless its block says `enabled: true`. A
+chart whose objects or pods are named differently adds `objectName` (default
+`<release>-<component>`) and `selector` (a map of labels, default the
+component's) to the spec. Each block takes `labels` and `annotations`. A
+chart's own schema can `$ref` the shapes:
+[network-policy](../../schemas/fragments/network-policy.json),
+[monitoring](../../schemas/fragments/monitoring.json) and
+[alerts](../../schemas/fragments/alerts.json).
+
+### `networkPolicy`
+
+```yaml
+networkPolicy:
+  enabled: false
+  apiServer:            # carry it when the component talks to the API
+    cidrs: []
+    port: 443
+    ciliumEntity: false
+  dns:                  # carry it when the chart names the resolver
+    to: []              # NetworkPolicyPeer entries
+  extraIngress: []      # NetworkPolicyIngressRule entries, verbatim
+  extraEgress: []       # NetworkPolicyEgressRule entries, verbatim
+```
+
+A direction is restricted only when there is a rule for it: ingress by
+`extraIngress`, egress by `apiServer`, `dns` or `extraEgress`. So the first
+egress rule closes all other egress, DNS included. An enabled block with no
+rule, and an `apiServer` or `dns` that is carried but names nothing, are
+refused. A chart that does not need one of the two leaves the key out of its
+values.
+
+`apiServer.port` is the port the API server itself listens on wherever the
+network implementation judges egress after Service translation, which on many
+clusters is not 443.
+
+On Cilium an `ipBlock` does not by default match the API server or the nodes.
+`apiServer.ciliumEntity: true` renders, beside the NetworkPolicy, a
+CiliumNetworkPolicy that admits `toEntities: [kube-apiserver]` on
+`apiServer.port`; `cidrs` may then be empty. **This object has only been
+rendered, not run on a cluster.**
+
+### `monitoring` and `alerts`
+
+```yaml
+monitoring:
+  enabled: false
+  kind: PodMonitor      # or ServiceMonitor
+  labels: {}
+  port: probes          # the NAME of the port to scrape
+  path: /metrics
+  interval: ""
+alerts:
+  enabled: false
+  kind: PrometheusRule  # or VMRule
+  labels: {}
+```
+
+Scrape objects are the Prometheus Operator's kinds, which the VictoriaMetrics
+operator converts. The library's Service has no probes port and no component
+label, so its components are scraped with a PodMonitor unless the chart has a
+Service of its own for the metrics; a ServiceMonitor's default selector is the
+chart's name and the release.
+
+### `image`
+
+A chart whose values have their own `image.{repository,tag,digest}` block, not
+`platform.image`, gets the same reference rule (a digest when set, else the
+tag, else the appVersion) from:
+
+```yaml
+image: {{ include "service-lib.image" (dict "context" $ "name" "web" "image" .Values.image) | quote }}
+```
+
 ## A product chart is the one exception
 
 url-shortener is five components wired to each other, and what they must agree
