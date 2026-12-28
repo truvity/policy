@@ -22,7 +22,8 @@ tokens, and the tests that hold both.
 
 The names are the contract (U2). The values below are a neutral default:
 slate surfaces, one blue accent, the system's fonts, nothing to download. The
-pairs meet U26 in both schemes.
+pairs meet U26 in both schemes. A product with one deliberate scheme keeps
+one column (U4).
 
 ### Colour
 
@@ -58,13 +59,13 @@ dark, so the same token works as words on a surface and on its own tint.
 | `--ui-font-sans` | `system-ui, -apple-system, "Segoe UI", Roboto, sans-serif` | yes |
 | `--ui-font-display` | the value of `--ui-font-sans` | yes |
 | `--ui-font-mono` | `ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | yes |
-| `--ui-text-xs` … `--ui-text-2xl` | `0.75rem`, `0.875rem` (`sm`), `1rem` (`md`), `1.25rem` (`lg`), `1.5rem` (`xl`), `2rem` (`2xl`) | no smaller than 0.75rem |
+| `--ui-text-xs`, `-sm`, `-md`, `-lg`, `-xl`, `-2xl` | 0.75, 0.875, 1, 1.25, 1.5, 2 rem; body text is `sm` or `md`, a control on a narrow screen `md` | yes, none below 0.75rem |
 | `--ui-space-1` … `--ui-space-7` | 4, 8, 12, 16, 24, 32, 48 px | no |
 | `--ui-radius-sm`, `-md`, `-lg` | 6, 10, 16 px | yes |
 | `--ui-shadow-raised` | `0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -12px rgb(0 0 0 / 0.14)` | yes |
 | `--ui-shadow-overlay` | `0 24px 60px -24px rgb(0 0 0 / 0.35)` | yes |
 | `--ui-motion-fast`, `--ui-motion-base` | 120 ms, 200 ms; both 0 ms under reduced motion | no longer than 300 ms |
-| `--ui-width-content`, `--ui-width-text`, `--ui-width-nav` | 72rem, 68ch, 16rem | no |
+| `--ui-width-content`, `--ui-width-text`, `--ui-width-nav` | 72rem, 62ch (about 70 characters of running text), 16rem | no |
 | `--ui-height-bar` | 56 px | no |
 | `--ui-size-target` | 44 px | no |
 | `--ui-size-focus` | 2 px | no |
@@ -93,6 +94,14 @@ literal colour appears (U1).
   :root {
     --ui-motion-fast: 0ms;
     --ui-motion-base: 0ms;
+  }
+}
+
+@media (max-width: 599px) {
+  input,
+  select,
+  textarea {
+    font-size: var(--ui-text-md);
   }
 }
 
