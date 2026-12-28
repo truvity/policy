@@ -41,12 +41,14 @@ full token table and a neutral default theme.
   one theme fits every product. *Checked by:* a test over the theme file.
 - **U3.** A theme **MAY** change colours, fonts, radius, shadow, logo and
   pictures, and **MUST NOT** change the spacing steps, the smallest text size,
-  the target size, the focus ring width, the longest duration or the content
-  widths: those are what makes a page usable, not what makes it someone's.
+  the target size, the focus ring width, the longest duration, the height of
+  the top bar or the content and navigation widths: those are what makes a
+  page usable, not what makes it someone's.
   *Checked by:* a test that asserts the fixed values.
-- **U4.** A page **MUST** have a light and a dark scheme and follow the
-  system's preference; a switch **MAY** be offered, and is then remembered.
-  *Checked by:* the contrast test of U26 runs over both.
+- **U4.** A page **SHOULD** have a light and a dark scheme and follow the
+  system's preference; every scheme it has meets U26, and a switch **MAY** be
+  offered, and is then remembered. *Checked by:* the contrast test of U26 runs
+  over every scheme.
 
 ## 2. Frame and composition
 
@@ -74,10 +76,11 @@ full token table and a neutral default theme.
 - **U11.** The current place **MUST** be shown: the navigation marks it with
   `aria-current="page"`, and both the `h1` and the document title name it.
   *Checked by:* a render test.
-- **U12.** Side navigation **MUST** hold its destinations in named groups, at
-  most five groups of at most seven, and leave out what this person may not
-  open. More than that is a product that needs a hub page, not a longer list.
-  *Checked by:* a test over the navigation's data; review for the rights.
+- **U12.** Side navigation **MUST** hold its destinations in named groups and
+  leave out what this person may not open. It **SHOULD** have at most five
+  groups of at most seven: more than that is a product that needs a hub page,
+  not a longer list. *Checked by:* a test over the navigation's data; review
+  for the rights.
 - **U13.** A product with more destinations or records than fit a glance
   **SHOULD** offer search from every page, opened by a visible control and by
   `Ctrl`+`K` / `⌘`+`K`. *Checked by:* a test of the shortcut.
@@ -133,7 +136,7 @@ full token table and a neutral default theme.
 ## 6. Access
 
 - **U26.** Pages **MUST** meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level
-  AA. In both schemes: text 4.5:1 against its background (3:1 when large);
+  AA. In every scheme the product has: text 4.5:1 against its background (3:1 when large);
   focus indicators, and the edges or marks that identify a control, 3:1.
   *Checked by:* a contrast test over the theme's token pairs.
 - **U27.** Everything **MUST** work by keyboard, in reading order, with a
@@ -165,7 +168,11 @@ full token table and a neutral default theme.
 ## 8. Screens and technical limits
 
 - **U33.** Pages **MUST** work at 390 px and at 1440 px, and reflow at 320 px
-  without the page scrolling sideways. A page that people keep on paper
+  without the page scrolling sideways, except for what needs two dimensions to
+  be understood, such as a data table, a block of code or a map
+  ([WCAG 1.4.10](https://www.w3.org/TR/WCAG22/#reflow)): that scrolls inside
+  its own box, and on a narrow screen a list is still preferred (U23). A page
+  that people keep on paper
   **SHOULD** print without its navigation. *Checked by:* screenshots at both
   widths with the change that alters a page.
 - **U34.** Pages **MUST** work under a Content-Security-Policy whose
@@ -178,7 +185,7 @@ full token table and a neutral default theme.
   reported to anyone and the policy stays short. *Checked by:* `default-src
   'self'` in the header test.
 - **U36.** The first view **SHOULD** transfer at most 500 kB compressed, with
-  at most two font families. *Checked by:* the build's size report, read at
+  at most two downloaded font families. *Checked by:* the build's size report, read at
   review.
 
 ## Conformance
@@ -186,7 +193,7 @@ full token table and a neutral default theme.
 | Rules | Mechanism |
 |---|---|
 | U1–U3, U18, U19 | a test over the product's theme file |
-| U4, U26 | a contrast test over the theme's token pairs, both schemes |
+| U4, U26 | a contrast test over the theme's token pairs, every scheme it has |
 | U5–U7, U11, U23, U24, U28, U29, U32 | the product's render and unit tests |
 | U12, U13 | a test of the navigation data and the shortcut, where the product has them |
 | U34, U35 | a test of the response headers |
