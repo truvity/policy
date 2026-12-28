@@ -63,7 +63,9 @@ shares.
 {{/*
 The image reference: the platform's `image` block, or the including chart's
 top-level `images.<component>` (the map a release stamps and refuses to
-publish with an empty digest).
+publish with an empty digest). A chart whose values carry their own
+`image.{repository,tag,digest}` block hands it in the spec instead:
+`(dict "context" $ "name" "web" "image" .Values.image)`.
 
 A digest when there is one and a tag only when there is not: an image that
 can move under a running deployment is one nobody can roll back to. Nothing
@@ -73,8 +75,11 @@ install` from a checkout gets; a published chart never reaches that branch.
 {{- define "service-lib.image" -}}
 {{- $p := .platform | default dict -}}
 {{- $images := .context.Values.images | default dict -}}
-{{- $i := $p.image | default (get $images .name) | default dict -}}
+{{- $i := .image | default $p.image | default (get $images .name) | default dict -}}
 {{- if not $i.repository -}}
+{{- if hasKey . "image" -}}
+{{- fail (printf "component %s: no image: set image.repository" .name) -}}
+{{- end -}}
 {{- fail (printf "component %s: no image: set platform.image or images.%s with a repository" .name .name) -}}
 {{- end -}}
 {{- $ref := $i.repository -}}

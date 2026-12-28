@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/truvity/policy/schemas/fragments/monitoring.json",
+  "title": "monitoring",
+  "description": "The `monitoring` block of a chart's values, read by the library chart's `service-lib.monitoring`. Off unless `enabled`.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enabled": { "type": "boolean" },
+    "kind": { "enum": ["PodMonitor", "ServiceMonitor"], "description": "Defaults to PodMonitor." },
+    "labels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "annotations": { "type": "object", "additionalProperties": { "type": "string" } },
+    "port": { "type": "string", "description": "The NAME of the port to scrape; required while enabled." },
+    "path": { "type": "string", "description": "Defaults to /metrics." },
+    "interval": { "type": "string", "description": "Empty: the scraper's own default." }
+  }
+}

@@ -4,6 +4,23 @@ What changed for someone consuming this repository, newest first, one
 heading per tag. The prose bullets are written for a consumer; the commit
 subjects under them are the GitHub Release's own list.
 
+## Unreleased
+
+### Added
+
+- **`service-lib` has optional blocks a chart can include beside its
+  components**, each off unless `enabled`: `service-lib.networkPolicy`
+  (`apiServer.{cidrs,port}`, `dns.to`, `extraIngress`, `extraEgress`; an
+  enabled policy with a needed list left empty is refused, and
+  `apiServer.ciliumEntity` also renders a CiliumNetworkPolicy for the
+  `kube-apiserver` entity, so far rendered only, not run),
+  `service-lib.monitoring` (a PodMonitor or ServiceMonitor) and
+  `service-lib.alerts` (the chart's rule groups as a PrometheusRule or a
+  VMRule). Their shapes are `schemas/fragments/network-policy.json`,
+  `monitoring.json` and `alerts.json`. **`service-lib.image` also reads a
+  chart's own `image` block** handed in the spec. Charts that include none of
+  these render unchanged. **Adoption:** none required.
+
 ## v1.61.2 — 2026-12-28
 
 - Dependency updates.

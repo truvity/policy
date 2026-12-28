@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/truvity/policy/schemas/fragments/network-policy.json",
+  "title": "networkPolicy",
+  "description": "The `networkPolicy` block of a chart's values, read by the library chart's `service-lib.networkPolicy`. Off unless `enabled`. A direction is restricted only when the block has a rule for it. The template, not this schema, refuses an enabled block with a needed list left empty.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "enabled": { "type": "boolean" },
+    "labels": { "type": "object", "additionalProperties": { "type": "string" } },
+    "annotations": { "type": "object", "additionalProperties": { "type": "string" } },
+    "apiServer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Egress to the cluster's API server. Carried: the component needs it, and `cidrs` or `ciliumEntity` must say where it is.",
+      "properties": {
+        "cidrs": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "Defaults to 443." },
+        "ciliumEntity": {
+          "type": "boolean",
+          "description": "Also render a CiliumNetworkPolicy that admits the `kube-apiserver` entity."
+        }
+      }
+    },
+    "dns": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Egress to the cluster's resolver, UDP and TCP 53. Carried: `to` must not be empty.",
+      "properties": {
+        "to": { "type": "array", "items": { "type": "object" }, "description": "NetworkPolicyPeer entries, verbatim." }
+      }
+    },
+    "extraIngress": { "type": "array", "items": { "type": "object" }, "description": "NetworkPolicyIngressRule entries, verbatim." },
+    "extraEgress": { "type": "array", "items": { "type": "object" }, "description": "NetworkPolicyEgressRule entries, verbatim." }
+  }
+}
