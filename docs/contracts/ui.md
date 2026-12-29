@@ -1,6 +1,6 @@
 # The UI contract
 
-Version: 1.0 · Effective: 2026-12-28 · Changes: see [CHANGELOG](../../CHANGELOG.md)
+Version: 1.0 · Effective: 2026-12-29 · Changes: see [CHANGELOG](../../CHANGELOG.md)
 
 **Normative for a repository that adopts it.** What a web application's pages
 do, so that someone who has used one can use the next without being taught.
